@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useDashboardState } from '@/composables/useDashboardState'
+import { computed, ref } from 'vue'
+import { useDashboardState, WORKSPACE_TODAY_ISO } from '@/composables/useDashboardState'
 import type { QueueFilter } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
 
@@ -8,10 +8,23 @@ const {
   queueFilter,
   todayQueueTasks,
   todayPendingCount,
+  activeCalendarDate,
+  setActiveCalendarDate,
   toggleTaskDone,
   toggleSubtask,
   addTask,
 } = useDashboardState()
+
+const queueHeading = computed(() => {
+  if (activeCalendarDate.value === WORKSPACE_TODAY_ISO) {
+    return "Today's Priority Queue"
+  }
+  const parsed = new Date(`${activeCalendarDate.value}T00:00:00`)
+  const label = Number.isNaN(parsed.getTime())
+    ? activeCalendarDate.value
+    : parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return `Priority Queue · ${label}`
+})
 
 const quickTaskTitle = ref('')
 const expandedTaskIds = ref<number[]>([])
@@ -22,12 +35,26 @@ const filterTabs: Array<{ id: QueueFilter; label: string }> = [
   { id: 'urgent', label: 'Urgent' },
 ]
 
+const activeTabIndex = computed(() =>
+  Math.max(0, filterTabs.findIndex((t) => t.id === queueFilter.value)),
+)
+
+const activeTabClipStyle = computed(() => {
+  const rightInset = ((filterTabs.length - 1 - activeTabIndex.value) / filterTabs.length) * 100
+  const leftInset = (activeTabIndex.value / filterTabs.length) * 100
+  return {
+    clipPath: `inset(0 ${rightInset.toFixed(4)}% 0 ${leftInset.toFixed(4)}% round 6px)`,
+  }
+})
+
 function submitQuickTask(): void {
   if (!quickTaskTitle.value.trim()) return
   addTask({
     title: quickTaskTitle.value,
     priority: queueFilter.value === 'urgent' ? 'urgent' : 'high',
-    is_today: true,
+    due_date: activeCalendarDate.value,
+    start_date: activeCalendarDate.value,
+    is_today: activeCalendarDate.value === WORKSPACE_TODAY_ISO,
   })
   quickTaskTitle.value = ''
 }
@@ -56,8 +83,16 @@ function priorityLabel(priority: string): string {
     <div class="queue-header">
       <div class="header-left">
         <AppIcon name="check-square" :size="15" class="header-icon" />
-        <h2 class="card-title">Today's Priority Queue</h2>
+        <h2 class="card-title">{{ queueHeading }}</h2>
         <span class="pill-badge">{{ todayPendingCount }} pending</span>
+        <button
+          v-if="activeCalendarDate !== WORKSPACE_TODAY_ISO"
+          type="button"
+          class="pill-badge reset-day-btn"
+          @click="setActiveCalendarDate(WORKSPACE_TODAY_ISO)"
+        >
+          Back to Today ×
+        </button>
       </div>
 
       <div class="segmented-tabs" role="tablist">
@@ -66,11 +101,27 @@ function priorityLabel(priority: string): string {
           :key="tab.id"
           type="button"
           class="seg-tab"
-          :class="{ active: queueFilter === tab.id }"
+          role="tab"
+          :aria-selected="queueFilter === tab.id"
           @click="queueFilter = tab.id"
         >
           {{ tab.label }}
         </button>
+
+        <!-- Seamless clip-path active layer for crisp text + surface transition -->
+        <div
+          class="segmented-tabs-overlay"
+          aria-hidden="true"
+          :style="activeTabClipStyle"
+        >
+          <span
+            v-for="tab in filterTabs"
+            :key="tab.id"
+            class="seg-tab-active-pill"
+          >
+            {{ tab.label }}
+          </span>
+        </div>
       </div>
     </div>
 
@@ -219,10 +270,22 @@ function priorityLabel(priority: string): string {
   letter-spacing: -0.01em;
 }
 
+.reset-day-btn {
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.reset-day-btn:hover {
+  background: var(--bg-surface-subtle);
+}
+
 .segmented-tabs {
-  display: inline-flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(64px, 1fr));
   padding: 3px;
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--bg-surface-subtle);
   border: 1px solid var(--border-color);
   gap: 2px;
@@ -236,11 +299,42 @@ function priorityLabel(priority: string): string {
   font-size: 11.5px;
   font-weight: 500;
   color: var(--text-muted);
+  text-align: center;
+  transition: color 140ms ease, transform 110ms var(--ease-out);
 }
 
-.seg-tab.active {
-  background: var(--accent-primary);
+.seg-tab:active {
+  transform: scale(0.96);
+}
+
+.segmented-tabs-overlay {
+  position: absolute;
+  inset: 3px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(64px, 1fr));
+  gap: 2px;
+  pointer-events: none;
+  transition: clip-path 220ms var(--ease-out);
+  will-change: clip-path;
+}
+
+.seg-tab-active-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: linear-gradient(180deg, var(--accent-primary-top) 0%, var(--accent-primary) 100%);
   color: var(--accent-primary-text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 0 var(--accent-primary-lip);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented-tabs-overlay {
+    transition-duration: 0ms;
+  }
 }
 
 .quick-add-bar {
@@ -284,15 +378,26 @@ function priorityLabel(priority: string): string {
 
 .enter-badge {
   border: 1px solid var(--border-color);
-  background: var(--bg-surface-subtle);
-  color: var(--text-muted);
-  border-radius: 5px;
-  padding: 2px 7px;
+  background: linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-bottom) 100%);
+  color: var(--text-secondary);
+  border-radius: 6px;
+  padding: 3px 8px;
   font-size: 10.5px;
+  font-weight: 600;
+  box-shadow: 0 2px 0 var(--btn-lip);
+  transition: transform 110ms var(--ease-out), color 140ms ease, border-color 140ms ease;
 }
 
-.enter-badge:hover {
-  color: var(--text-primary);
+@media (hover: hover) and (pointer: fine) {
+  .enter-badge:hover {
+    color: var(--accent-text);
+    border-color: var(--accent-soft-border);
+  }
+}
+
+.enter-badge:active {
+  transform: translateY(1px) scale(0.96);
+  box-shadow: 0 1px 0 var(--btn-lip);
 }
 
 .task-list {
@@ -350,8 +455,8 @@ function priorityLabel(priority: string): string {
 }
 
 .task-checkbox.checked {
-  background: #64748b;
-  border-color: #64748b;
+  background: var(--accent-primary);
+  border-color: var(--accent-primary-lip);
 }
 
 .task-body {
@@ -477,23 +582,31 @@ function priorityLabel(priority: string): string {
   background: var(--danger-dot);
 }
 
+.prio-high {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning-text);
+}
+
 .prio-high .prio-dot {
-  background: #334155;
+  background: var(--warning-text);
 }
 
 .done-pill {
-  background: var(--bg-surface-subtle);
-  color: var(--text-muted);
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success-text);
 }
 
 .assignee-circle {
   width: 22px;
   height: 22px;
   border-radius: 999px;
-  background: #0f172a;
+  background: linear-gradient(135deg, var(--accent-primary-top) 0%, var(--accent-primary-hover) 100%);
   color: #ffffff;
   font-size: 9.5px;
   font-weight: 600;
+  box-shadow: 0 1px 4px var(--accent-primary-glow);
   display: inline-flex;
   align-items: center;
   justify-content: center;

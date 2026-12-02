@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useDashboardState } from '@/composables/useDashboardState'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useDashboardState, WORKSPACE_TODAY_ISO } from '@/composables/useDashboardState'
 import type { Task, TaskPriority, TaskStatus } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
 import TaskDetailsPanel from '@/components/todo/TaskDetailsPanel.vue'
+import DateFilterPicker, { type DateFilterPreset } from '@/components/todo/DateFilterPicker.vue'
 
 const {
   tasks,
@@ -13,18 +14,34 @@ const {
   todoGroupBy,
   selectedTaskId,
   createModalMode,
+  canUndoTaskClear,
   setNav,
   selectTask,
+  setActiveCalendarDate,
   moveTaskStatus,
   addTask,
   toggleTaskDone,
+  deleteTask,
+  clearTasksByStatus,
+  clearAllTasks,
+  restoreTasks,
 } = useDashboardState()
 
 const filterInputRef = ref<HTMLInputElement | null>(null)
 const textFilter = ref('')
 const priorityFilter = ref<TaskPriority | 'all'>('all')
 const categoryFilter = ref<string>('all')
-const dueFilter = ref<'all' | 'overdue' | 'today' | 'upcoming'>('all')
+const duePreset = ref<DateFilterPreset>('all')
+const selectedDateFilter = ref<string | null>(null)
+
+watch([duePreset, selectedDateFilter], ([preset, dateIso]) => {
+  if (preset === 'exact' && dateIso) {
+    setActiveCalendarDate(dateIso)
+  } else if (preset === 'today') {
+    setActiveCalendarDate(WORKSPACE_TODAY_ISO)
+  }
+})
+const confirmClearAll = ref(false)
 const showFilterBar = ref(true)
 const inspectorOpen = ref(true)
 const inspectorExpanded = ref(false)
@@ -43,12 +60,21 @@ const categoryOptions = computed(() => {
   return Array.from(set)
 })
 
+const allTaskDates = computed(() => {
+  const dates: string[] = []
+  tasks.value.forEach((t) => {
+    if (t.due_date) dates.push(t.due_date)
+    if (t.start_date) dates.push(t.start_date)
+  })
+  return dates
+})
+
 const hasActiveFilters = computed(
   () =>
     textFilter.value.trim() !== '' ||
     priorityFilter.value !== 'all' ||
     categoryFilter.value !== 'all' ||
-    dueFilter.value !== 'all',
+    duePreset.value !== 'all',
 )
 
 const filteredTasks = computed(() => {
@@ -72,14 +98,21 @@ const filteredTasks = computed(() => {
       if (categoryFilter.value !== 'all' && task.category_tag !== categoryFilter.value) {
         return false
       }
-      if (dueFilter.value === 'overdue' && !(task.is_overdue && task.status !== 'done')) {
+      if (duePreset.value === 'overdue' && !(task.is_overdue && task.status !== 'done')) {
         return false
       }
-      if (dueFilter.value === 'today' && !task.is_today) {
+      if (duePreset.value === 'today') {
+        const matchesToday =
+          task.is_today || task.due_date === '2024-10-21' || task.start_date === '2024-10-21'
+        if (!matchesToday) return false
+      }
+      if (duePreset.value === 'upcoming' && (task.status === 'done' || task.is_overdue)) {
         return false
       }
-      if (dueFilter.value === 'upcoming' && (task.status === 'done' || task.is_overdue)) {
-        return false
+      if (duePreset.value === 'exact' && selectedDateFilter.value) {
+        const matchesExact =
+          task.due_date === selectedDateFilter.value || task.start_date === selectedDateFilter.value
+        if (!matchesExact) return false
       }
       return true
     })
@@ -177,7 +210,18 @@ function resetFilters(): void {
   textFilter.value = ''
   priorityFilter.value = 'all'
   categoryFilter.value = 'all'
-  dueFilter.value = 'all'
+  duePreset.value = 'all'
+  selectedDateFilter.value = null
+  setActiveCalendarDate(WORKSPACE_TODAY_ISO)
+}
+
+function handleClearAllClick(): void {
+  if (!confirmClearAll.value) {
+    confirmClearAll.value = true
+    return
+  }
+  clearAllTasks()
+  confirmClearAll.value = false
 }
 
 function startInlineAdd(colKey: string): void {
@@ -190,11 +234,15 @@ function submitInlineTask(col: KanbanColumn): void {
     inlineAddingCol.value = null
     return
   }
+  const targetDate =
+    duePreset.value === 'exact' && selectedDateFilter.value ? selectedDateFilter.value : undefined
   addTask({
     title: inlineTaskTitle.value,
     status: todoGroupBy.value === 'status' ? col.statusValue : 'todo',
     category_tag: todoGroupBy.value === 'category' ? col.key : '#Frontend',
     priority: col.key === 'urgent' ? 'urgent' : 'high',
+    start_date: targetDate,
+    due_date: targetDate,
     is_today: false,
   })
   inlineTaskTitle.value = ''
@@ -268,6 +316,36 @@ onUnmounted(() => {
       </div>
 
       <div class="header-controls">
+        <button
+          v-if="canUndoTaskClear || tasks.length === 0"
+          type="button"
+          class="btn"
+          @click="restoreTasks"
+        >
+          <AppIcon name="refresh" :size="13" />
+          <span>{{ tasks.length === 0 ? 'Restore Tasks' : 'Undo Clear' }}</span>
+        </button>
+
+        <template v-if="tasks.length > 0">
+          <button
+            v-if="!confirmClearAll"
+            type="button"
+            class="btn danger-outline"
+            @click="handleClearAllClick"
+          >
+            <AppIcon name="trash" :size="13" />
+            <span>Clear All</span>
+          </button>
+          <div v-else class="confirm-clear-group">
+            <button type="button" class="btn danger-solid" @click="handleClearAllClick">
+              Confirm Clear ({{ tasks.length }})
+            </button>
+            <button type="button" class="btn" @click="confirmClearAll = false">
+              Cancel
+            </button>
+          </div>
+        </template>
+
         <button
           type="button"
           class="btn"
@@ -389,12 +467,11 @@ onUnmounted(() => {
           <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
         </select>
 
-        <select v-model="dueFilter" class="mini-select" aria-label="Filter by due date">
-          <option value="all">Due Date</option>
-          <option value="overdue">Overdue</option>
-          <option value="today">Today</option>
-          <option value="upcoming">Upcoming</option>
-        </select>
+        <DateFilterPicker
+          v-model:preset="duePreset"
+          v-model:selected-date="selectedDateFilter"
+          :task-dates="allTaskDates"
+        />
       </div>
     </div>
 
@@ -420,6 +497,15 @@ onUnmounted(() => {
             </div>
 
             <div class="col-actions">
+              <button
+                v-if="todoGroupBy === 'status' && col.tasks.length > 0"
+                type="button"
+                class="col-clear-btn"
+                :title="`Clear ${col.label}`"
+                @click="clearTasksByStatus(col.statusValue)"
+              >
+                Clear
+              </button>
               <button
                 v-if="!col.isCompletedCol"
                 type="button"
@@ -460,22 +546,34 @@ onUnmounted(() => {
                   <span class="code-text mono">{{ task.code }}</span>
                 </div>
 
-                <span
-                  v-if="task.status === 'done'"
-                  class="done-badge"
-                  :class="{ verified: task.completion_badge === 'Verified' }"
-                >
-                  <AppIcon v-if="task.completion_badge !== 'Verified'" name="check" :size="10" />
-                  {{ task.completion_badge || 'Finished' }}
-                </span>
-                <span
-                  v-else
-                  class="prio-badge"
-                  :class="`prio-${task.priority}`"
-                >
-                  <span class="p-dot" />
-                  {{ priorityLabel(task.priority) }}
-                </span>
+                <div class="card-top-right">
+                  <span
+                    v-if="task.status === 'done'"
+                    class="done-badge"
+                    :class="{ verified: task.completion_badge === 'Verified' }"
+                  >
+                    <AppIcon v-if="task.completion_badge !== 'Verified'" name="check" :size="10" />
+                    {{ task.completion_badge || 'Finished' }}
+                  </span>
+                  <span
+                    v-else
+                    class="prio-badge"
+                    :class="`prio-${task.priority}`"
+                  >
+                    <span class="p-dot" />
+                    {{ priorityLabel(task.priority) }}
+                  </span>
+
+                  <button
+                    type="button"
+                    class="task-clear-btn"
+                    :title="`Clear ${task.code}`"
+                    aria-label="Clear task"
+                    @click.stop="deleteTask(task.id)"
+                  >
+                    <AppIcon name="trash" :size="12" />
+                  </button>
+                </div>
               </div>
 
               <!-- Card Title -->
@@ -695,6 +793,15 @@ onUnmounted(() => {
           </span>
           <span class="pill-badge">{{ task.due_label }}</span>
           <span class="card-avatar">{{ task.assignee_initials }}</span>
+          <button
+            type="button"
+            class="task-clear-btn list-clear-btn"
+            :title="`Clear ${task.code}`"
+            aria-label="Clear task"
+            @click.stop="deleteTask(task.id)"
+          >
+            <AppIcon name="trash" :size="13" />
+          </button>
         </div>
       </div>
 
@@ -755,13 +862,17 @@ onUnmounted(() => {
 
 .select-chip {
   height: 34px;
-  padding: 0 10px;
-  border-radius: 8px;
+  padding: 0 11px;
+  border-radius: 9px;
   border: 1px solid var(--border-color);
-  background: var(--bg-surface);
+  background: linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-bottom) 100%);
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 2px 0 var(--btn-lip),
+    0 3px 6px rgba(15, 23, 42, 0.05);
 }
 
 .ghost-select {
@@ -807,12 +918,13 @@ onUnmounted(() => {
   gap: 6px;
   height: 30px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-muted);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
 }
 
 .view-tab:hover {
@@ -821,10 +933,14 @@ onUnmounted(() => {
 }
 
 .view-tab.active {
-  background: var(--bg-surface-subtle);
+  background: linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-bottom) 100%);
   border-color: var(--border-color);
   color: var(--text-primary);
   font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 2px 0 var(--btn-lip),
+    0 3px 6px rgba(15, 23, 42, 0.05);
 }
 
 .tab-count {
@@ -837,11 +953,12 @@ onUnmounted(() => {
 
 .active-chip {
   padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--accent-primary);
+  border-radius: 5px;
+  background: linear-gradient(180deg, var(--accent-primary-top) 0%, var(--accent-primary) 100%);
   color: var(--accent-primary-text);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
+  box-shadow: 0 1px 0 var(--accent-primary-lip);
 }
 
 .toolbar-divider {
@@ -899,19 +1016,33 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
-  border-radius: 6px;
+  padding: 4px 9px;
+  border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
   font-size: 11.5px;
   font-weight: 500;
   color: var(--text-secondary);
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.14s ease;
 }
 
-.prio-filter-btn:hover,
-.prio-filter-btn.selected {
+.prio-filter-btn:hover {
   background: var(--bg-surface-subtle);
   border-color: var(--border-color);
+}
+
+.prio-filter-btn.selected {
+  background: linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-bottom) 100%);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 1.5px 0 var(--btn-lip);
+}
+
+.prio-filter-btn:active {
+  transform: translateY(1px);
 }
 
 .prio-filter-btn.urgent .p-dot {
@@ -923,7 +1054,7 @@ onUnmounted(() => {
 }
 
 .prio-filter-btn.med .p-dot {
-  background: #3b82f6;
+  background: var(--accent-primary);
 }
 
 .prio-filter-btn.low .p-dot {
@@ -938,13 +1069,17 @@ onUnmounted(() => {
 
 .mini-select {
   height: 30px;
-  padding: 0 8px;
-  border-radius: 7px;
+  padding: 0 9px;
+  border-radius: 8px;
   border: 1px solid var(--border-color);
-  background: var(--bg-surface);
+  background: linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-bottom) 100%);
   font-size: 12px;
+  font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 2px 0 var(--btn-lip);
 }
 
 .workspace-split {
@@ -974,7 +1109,8 @@ onUnmounted(() => {
 }
 
 .kanban-col.drag-over {
-  border-color: var(--text-primary);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-primary-glow);
 }
 
 .col-header {
@@ -1001,7 +1137,7 @@ onUnmounted(() => {
 }
 
 .dot-blue {
-  background: #2563eb;
+  background: var(--accent-primary);
 }
 
 .dot-rose {
@@ -1071,16 +1207,24 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 8px;
   cursor: pointer;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
+  transition: border-color 140ms ease, box-shadow 140ms var(--ease-out), transform 140ms var(--ease-out);
 }
 
-.task-card:hover {
-  border-color: var(--text-muted);
+@media (hover: hover) and (pointer: fine) {
+  .task-card:hover {
+    transform: translateY(-1px);
+    border-color: var(--accent-soft-border);
+    box-shadow:
+      0 4px 0 var(--btn-lip),
+      0 8px 16px rgba(15, 23, 42, 0.06);
+  }
 }
 
 .task-card.selected {
-  border: 1.5px solid var(--text-primary);
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  border: 1.5px solid var(--accent-primary);
+  box-shadow:
+    0 3px 0 var(--accent-soft-border),
+    0 8px 18px var(--accent-primary-glow);
 }
 
 .task-card.completed-card {
@@ -1240,7 +1384,7 @@ onUnmounted(() => {
 .progress-bar {
   height: 100%;
   border-radius: 999px;
-  background: var(--accent-primary);
+  background: linear-gradient(90deg, var(--accent-primary), var(--info-text));
 }
 
 .webp-preview {
@@ -1248,7 +1392,7 @@ onUnmounted(() => {
   height: 82px;
   border-radius: 8px;
   border: 1px solid var(--border-color);
-  background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
+  background: linear-gradient(135deg, #1b4b88 0%, #3b96e8 100%);
   overflow: hidden;
   padding: 10px;
 }
@@ -1300,7 +1444,7 @@ onUnmounted(() => {
 .ui-chart {
   flex: 1;
   border-radius: 3px;
-  background: linear-gradient(90deg, rgba(56, 189, 248, 0.3), rgba(129, 140, 248, 0.35));
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.35), rgba(14, 165, 233, 0.5));
 }
 
 .laptop-frame {
@@ -1368,15 +1512,16 @@ onUnmounted(() => {
 .card-avatar {
   width: 22px;
   height: 22px;
-  border-radius: 6px;
-  background: #0f172a;
+  border-radius: 7px;
+  background: linear-gradient(180deg, var(--accent-primary-top) 0%, var(--accent-primary) 100%);
   color: #ffffff;
   font-size: 9.5px;
-  font-weight: 600;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border: 1.5px solid var(--bg-surface);
+  box-shadow: 0 1.5px 0 var(--accent-primary-lip);
 }
 
 .card-avatar + .card-avatar {
@@ -1494,7 +1639,7 @@ onUnmounted(() => {
 .vel-svg {
   width: 100%;
   height: 46px;
-  color: var(--text-primary);
+  color: var(--success-text);
 }
 
 .vel-foot {
@@ -1556,8 +1701,9 @@ onUnmounted(() => {
 }
 
 .list-check.checked {
-  background: #0f172a;
-  border-color: #0f172a;
+  background: linear-gradient(180deg, var(--accent-primary-top) 0%, var(--accent-primary) 100%);
+  border-color: var(--accent-primary-lip);
+  box-shadow: 0 1.5px 0 var(--accent-primary-lip);
 }
 
 .list-title {
@@ -1572,6 +1718,94 @@ onUnmounted(() => {
 
 .muted-icon {
   color: var(--text-muted);
+}
+
+.confirm-clear-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.danger-outline {
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+}
+
+.danger-outline:hover {
+  background: var(--danger-bg);
+}
+
+.danger-solid {
+  background: linear-gradient(180deg, #ef4444 0%, var(--danger-text) 100%);
+  border-color: var(--danger-lip);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2.5px 0 var(--danger-lip),
+    0 4px 10px rgba(220, 38, 38, 0.2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .danger-solid:hover {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.3),
+      0 3.5px 0 var(--danger-lip),
+      0 6px 14px rgba(220, 38, 38, 0.28);
+  }
+}
+
+.danger-solid:active {
+  transform: translateY(1.5px) scale(0.97);
+  box-shadow: 0 1px 0 var(--danger-lip);
+}
+
+.col-clear-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.col-clear-btn:hover {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.card-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.task-clear-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.task-card:hover .task-clear-btn,
+.task-card.selected .task-clear-btn,
+.list-row:hover .task-clear-btn,
+.list-row.selected .task-clear-btn,
+.task-clear-btn:focus-visible {
+  opacity: 1;
+}
+
+.task-clear-btn:hover {
+  background: var(--danger-bg);
+  color: var(--danger-text);
 }
 
 @media (max-width: 1320px) {

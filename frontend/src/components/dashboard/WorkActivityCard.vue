@@ -1,53 +1,216 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { activityDays, activityHours } from '@/data/mockDashboard'
-import { useDashboardState } from '@/composables/useDashboardState'
-import type { ActivityRange, HeatmapSlot } from '@/types/dashboard'
+import { useDashboardState, WORKSPACE_TODAY_ISO } from '@/composables/useDashboardState'
+import type { Task } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
 
-const { activityRange, heatmapSlots, scheduleEvent, notify } = useDashboardState()
-const hoveredSlot = ref<HeatmapSlot | null>(null)
+type TrackerMode = '6months' | 'year' | '12weeks'
 
-function getSlot(hourIndex: number, dayIndex: number): HeatmapSlot {
-  return (
-    heatmapSlots.value.find((s) => s.hourIndex === hourIndex && s.dayIndex === dayIndex) ?? {
-      dayIndex,
-      hourIndex,
-      level: 'empty',
-      hoursLogged: 0,
-      summary: 'No focus block logged',
+interface ContributionCell {
+  iso: string
+  dayLabel: string
+  weekIndex: number
+  weekdayIndex: number
+  count: number
+  level: 0 | 1 | 2 | 3 | 4
+  tasks: Task[]
+  isToday: boolean
+  isSelected: boolean
+}
+
+const {
+  tasks,
+  activeCalendarDate,
+  workActivityOverrides,
+  setActiveCalendarDate,
+  selectTask,
+  notify,
+} = useDashboardState()
+
+const trackerMode = ref<TrackerMode>('6months')
+const hoveredCell = ref<ContributionCell | null>(null)
+const manualBoosts = ref<Record<string, number>>({})
+
+function formatIso(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+const tasksByDateMap = computed(() => {
+  const map = new Map<string, Task[]>()
+  for (const task of tasks.value) {
+    if (task.due_date) {
+      const list = map.get(task.due_date)
+      if (list) list.push(task)
+      else map.set(task.due_date, [task])
     }
-  )
-}
-
-function cycleSlotLevel(hourIndex: number, dayIndex: number): void {
-  const slot = heatmapSlots.value.find((s) => s.hourIndex === hourIndex && s.dayIndex === dayIndex)
-  if (!slot) return
-  const order: HeatmapSlot['level'][] = ['empty', 'mid', 'high', 'blush']
-  const nextLevel = order[(order.indexOf(slot.level) + 1) % order.length] ?? 'empty'
-  slot.level = nextLevel
-  slot.hoursLogged = nextLevel === 'high' ? 1 : nextLevel === 'mid' ? 0.7 : nextLevel === 'blush' ? 0.4 : 0
-  slot.summary =
-    nextLevel === 'high'
-      ? 'Deep engineering focus block'
-      : nextLevel === 'mid'
-        ? 'Code review & architecture sync'
-        : nextLevel === 'blush'
-          ? 'Urgent bug triage / hotfix'
-          : 'No focus block logged'
-  const dayName = activityDays[dayIndex]?.label ?? 'Day'
-  const hourName = activityHours[hourIndex] ?? ''
-  notify(`Updated ${dayName} ${hourName} activity`)
-}
-
-const rangeLabel = computed(() => {
-  const map: Record<ActivityRange, string> = {
-    weekly: 'Weekly Log',
-    monthly: '30D Log',
-    sprint: 'Sprint #14',
+    if (task.start_date && task.start_date !== task.due_date) {
+      const list = map.get(task.start_date)
+      if (list) list.push(task)
+      else map.set(task.start_date, [task])
+    }
   }
-  return map[activityRange.value]
+  return map
 })
+
+function tasksOnDate(iso: string): Task[] {
+  return tasksByDateMap.value.get(iso) ?? []
+}
+
+function cellScoreForDate(iso: string): { count: number; level: 0 | 1 | 2 | 3 | 4; dayTasks: Task[] } {
+  const dayTasks = tasksOnDate(iso)
+  let score = manualBoosts.value[iso] ?? 0
+  const override = workActivityOverrides.value[`${iso}-3`]
+  if (override === 'high') score += 3
+  else if (override === 'mid') score += 2
+  else if (override === 'blush') score += 1
+
+  for (const task of dayTasks) {
+    score += task.status === 'done' ? 2 : 1
+    score += task.subtasks.filter((s) => s.is_completed).length
+  }
+
+  let level: 0 | 1 | 2 | 3 | 4 = 0
+  if (score >= 6) level = 4
+  else if (score >= 4) level = 3
+  else if (score >= 2) level = 2
+  else if (score >= 1) level = 1
+
+  return { count: score, level, dayTasks }
+}
+
+const windowEndSaturday = computed(() => {
+  const active = new Date(`${activeCalendarDate.value}T00:00:00`)
+  const valid = Number.isNaN(active.getTime())
+    ? new Date(`${WORKSPACE_TODAY_ISO}T00:00:00`)
+    : active
+
+  const novEnd = new Date(valid.getFullYear(), 10, 30)
+  const target = valid > novEnd ? valid : novEnd
+  const end = new Date(target)
+  const daysToSat = 6 - end.getDay()
+  end.setDate(end.getDate() + daysToSat)
+  return end
+})
+
+const contributionWeeks = computed<ContributionCell[][]>(() => {
+  const weeksCount = 53
+  const end = windowEndSaturday.value
+  const start = new Date(end)
+  start.setDate(end.getDate() - (weeksCount * 7 - 1))
+
+  const weeks: ContributionCell[][] = []
+  for (let w = 0; w < weeksCount; w++) {
+    const col: ContributionCell[] = []
+    for (let d = 0; d < 7; d++) {
+      const cur = new Date(start)
+      cur.setDate(start.getDate() + w * 7 + d)
+      const iso = formatIso(cur)
+      const { count, level, dayTasks } = cellScoreForDate(iso)
+      const dayLabel = cur.toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+      col.push({
+        iso,
+        dayLabel,
+        weekIndex: w,
+        weekdayIndex: d,
+        count,
+        level,
+        tasks: dayTasks,
+        isToday: iso === WORKSPACE_TODAY_ISO,
+        isSelected: iso === activeCalendarDate.value,
+      })
+    }
+    weeks.push(col)
+  }
+  return weeks
+})
+
+const displayedWeeks = computed(() => {
+  if (trackerMode.value === 'year') {
+    return contributionWeeks.value
+  }
+  const count = trackerMode.value === '12weeks' ? 14 : 26
+  const activeIdx = contributionWeeks.value.findIndex((week) =>
+    week.some((cell) => cell.iso === activeCalendarDate.value),
+  )
+  const endIdx =
+    activeIdx >= 0
+      ? Math.min(contributionWeeks.value.length, Math.max(count, activeIdx + 3))
+      : contributionWeeks.value.length
+  const startIdx = Math.max(0, endIdx - count)
+  return contributionWeeks.value.slice(startIdx, endIdx)
+})
+
+const monthMarkers = computed(() => {
+  const labels: Array<{ weekIndex: number; text: string }> = []
+  let lastMonth = -1
+
+  displayedWeeks.value.forEach((week, weekIndex) => {
+    const firstOfMonth = week.find((c) => new Date(`${c.iso}T00:00:00`).getDate() === 1)
+    const refCell = firstOfMonth ?? week[0]
+    if (!refCell) return
+    const dt = new Date(`${refCell.iso}T00:00:00`)
+    const month = dt.getMonth()
+
+    if (month !== lastMonth) {
+      if (weekIndex === 0 && !firstOfMonth && dt.getDate() > 20) {
+        lastMonth = month
+        return
+      }
+      labels.push({
+        weekIndex,
+        text: dt.toLocaleDateString('en-US', { month: 'short' }),
+      })
+      lastMonth = month
+    }
+  })
+
+  return labels
+})
+
+const totalDisplayedContributions = computed(() =>
+  displayedWeeks.value.reduce(
+    (sum, week) => sum + week.reduce((wSum, cell) => wSum + cell.count, 0),
+    0,
+  ),
+)
+
+const activeDayTasks = computed(() => tasksOnDate(activeCalendarDate.value))
+
+function selectContributionDay(cell: ContributionCell): void {
+  setActiveCalendarDate(cell.iso)
+  if (cell.tasks[0]) {
+    selectTask(cell.tasks[0].id)
+  }
+  notify(`${cell.dayLabel}: ${cell.count} contribution${cell.count === 1 ? '' : 's'}`)
+}
+
+function logFocusOnSelectedDay(): void {
+  const iso = activeCalendarDate.value
+  manualBoosts.value[iso] = ((manualBoosts.value[iso] ?? 0) + 1) % 6
+  const count = cellScoreForDate(iso).count
+  notify(`Logged activity on ${iso} (${count} total)`)
+}
+
+function shiftActiveDate(deltaDays: number): void {
+  const cur = new Date(`${activeCalendarDate.value}T00:00:00`)
+  cur.setDate(cur.getDate() + deltaDays)
+  setActiveCalendarDate(formatIso(cur))
+}
+
+function onNativeDateChange(event: Event): void {
+  const value = (event.target as HTMLInputElement).value
+  if (value) {
+    setActiveCalendarDate(value)
+  }
+}
 </script>
 
 <template>
@@ -56,77 +219,142 @@ const rangeLabel = computed(() => {
       <div class="header-left">
         <AppIcon name="clock" :size="15" class="header-icon" />
         <h2 class="card-title">Work Activity</h2>
-        <span class="pill-badge">{{ rangeLabel }}</span>
+        <span class="pill-badge">{{ totalDisplayedContributions }} contributions</span>
       </div>
 
       <div class="header-right">
-        <div v-if="hoveredSlot" class="hover-readout">
-          <strong>{{ activityDays[hoveredSlot.dayIndex]?.label }} · {{ activityHours[hoveredSlot.hourIndex] }}</strong>
-          <span>{{ hoveredSlot.hoursLogged }}h — {{ hoveredSlot.summary }}</span>
+        <div class="date-sync-group">
+          <button type="button" class="mini-nav-btn" title="Previous day" @click="shiftActiveDate(-1)">
+            <AppIcon name="chevron-left" :size="12" />
+          </button>
+          <input
+            type="date"
+            class="header-date-input"
+            :value="activeCalendarDate"
+            aria-label="Active calendar date"
+            @change="onNativeDateChange"
+          />
+          <button type="button" class="mini-nav-btn" title="Next day" @click="shiftActiveDate(1)">
+            <AppIcon name="chevron-right" :size="12" />
+          </button>
+          <button
+            v-if="activeCalendarDate !== WORKSPACE_TODAY_ISO"
+            type="button"
+            class="today-reset-btn"
+            @click="setActiveCalendarDate(WORKSPACE_TODAY_ISO)"
+          >
+            Today
+          </button>
         </div>
-        <select v-model="activityRange" class="range-select" aria-label="Activity range">
-          <option value="weekly">Weekly</option>
-          <option value="monthly">Monthly</option>
-          <option value="sprint">Sprint</option>
+
+        <button
+          type="button"
+          class="log-btn"
+          title="Log +1 focus activity on selected date"
+          @click="logFocusOnSelectedDay"
+        >
+          <AppIcon name="plus" :size="12" />
+          <span>Log</span>
+        </button>
+
+        <select v-model="trackerMode" class="range-select" aria-label="Tracker range">
+          <option value="6months">6 Months</option>
+          <option value="year">Full Year</option>
+          <option value="12weeks">14 Weeks</option>
         </select>
       </div>
     </div>
 
-    <div class="heatmap-wrap">
-      <div class="heatmap-grid">
-        <template v-for="(hour, hourIndex) in activityHours" :key="hour">
-          <div class="hour-label">{{ hour }}</div>
-          <button
-            v-for="(day, dayIndex) in activityDays"
-            :key="`${hourIndex}-${dayIndex}`"
-            type="button"
-            class="heat-cell"
-            :class="`level-${getSlot(hourIndex, dayIndex).level}`"
-            :title="`${day.label} ${hour}: ${getSlot(hourIndex, dayIndex).summary}`"
-            @mouseenter="hoveredSlot = getSlot(hourIndex, dayIndex)"
-            @mouseleave="hoveredSlot = null"
-            @click="cycleSlotLevel(hourIndex, dayIndex)"
-          />
-        </template>
+    <!-- GitHub Contribution Matrix -->
+    <div class="gh-scroll-wrap">
+      <div class="gh-graph" :class="`mode-${trackerMode}`">
+        <!-- Month Headers -->
+        <div class="gh-month-row">
+          <span class="gh-day-spacer" />
+          <div
+            class="gh-months-track"
+            :style="{ gridTemplateColumns: `repeat(${displayedWeeks.length}, minmax(0, 1fr))` }"
+          >
+            <span
+              v-for="marker in monthMarkers"
+              :key="`${marker.weekIndex}-${marker.text}`"
+              class="gh-month-lbl"
+              :style="{ gridColumnStart: marker.weekIndex + 1 }"
+            >
+              {{ marker.text }}
+            </span>
+          </div>
+        </div>
 
-        <div class="hour-spacer" />
-        <div
-          v-for="day in activityDays"
-          :key="day.label"
-          class="day-label"
-          :class="{ today: day.isToday }"
-        >
-          <span>{{ day.label }}</span>
-          <span v-if="day.isToday" class="today-tag">(Today)</span>
+        <!-- 7 Rows x Week Columns -->
+        <div class="gh-body-row">
+          <div class="gh-weekdays-col">
+            <span />
+            <span>Mon</span>
+            <span />
+            <span>Wed</span>
+            <span />
+            <span>Fri</span>
+            <span />
+          </div>
+
+          <div
+            class="gh-weeks-grid"
+            :style="{ gridTemplateColumns: `repeat(${displayedWeeks.length}, minmax(0, 1fr))` }"
+          >
+            <div
+              v-for="(week, wIdx) in displayedWeeks"
+              :key="wIdx"
+              class="gh-week-col"
+            >
+              <button
+                v-for="cell in week"
+                :key="cell.iso"
+                type="button"
+                class="gh-cell"
+                :class="[
+                  `gh-level-${cell.level}`,
+                  {
+                    'is-selected': cell.isSelected,
+                    'is-today': cell.isToday && !cell.isSelected,
+                  },
+                ]"
+                :title="`${cell.count} contribution${cell.count === 1 ? '' : 's'} on ${cell.dayLabel}`"
+                @mouseenter="hoveredCell = cell"
+                @mouseleave="hoveredCell = null"
+                @click="selectContributionDay(cell)"
+              />
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <div class="timeline-strip">
-      <div class="timeline-row muted-row">
-        <span class="time-col mono">10:00</span>
-        <span class="track-line faint" />
+    <!-- GitHub Legend & Hover Status -->
+    <div class="gh-footer">
+      <div class="gh-status-left">
+        <template v-if="hoveredCell">
+          <strong>{{ hoveredCell.count }} contribution{{ hoveredCell.count === 1 ? '' : 's' }}</strong>
+          <span>on {{ hoveredCell.dayLabel }}</span>
+          <span v-if="hoveredCell.tasks.length > 0" class="task-codes">
+            · {{ hoveredCell.tasks.slice(0, 3).map((t) => t.code).join(', ') }}
+          </span>
+        </template>
+        <template v-else>
+          <span class="learn-muted">Synced with Calendar &amp; Todo tasks</span>
+          <span class="sep-dot">·</span>
+          <span>{{ activeDayTasks.length }} on {{ activeCalendarDate }}</span>
+        </template>
       </div>
 
-      <div class="timeline-row active-row">
-        <span class="time-col mono active-time">{{ scheduleEvent.time }}</span>
-        <div class="track-wrap">
-          <span class="track-line" />
-          <span class="track-dot" />
-          <div class="event-pill">
-            <span class="event-dot" />
-            <span class="event-title">{{ scheduleEvent.title }}</span>
-            <span class="event-avatars">
-              <span class="ev-avatar">{{ scheduleEvent.attendees[0] }}</span>
-              <span class="ev-extra">+{{ scheduleEvent.extraCount }}</span>
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div class="timeline-row muted-row">
-        <span class="time-col mono">08:30</span>
-        <span class="track-line faint" />
+      <div class="gh-legend">
+        <span>Less</span>
+        <span class="gh-swatch gh-level-0" />
+        <span class="gh-swatch gh-level-1" />
+        <span class="gh-swatch gh-level-2" />
+        <span class="gh-swatch gh-level-3" />
+        <span class="gh-swatch gh-level-4" />
+        <span>More</span>
       </div>
     </div>
   </section>
@@ -134,17 +362,17 @@ const rangeLabel = computed(() => {
 
 <style scoped>
 .activity-card {
-  padding: 18px 20px 16px;
+  padding: 18px 20px 18px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -167,241 +395,294 @@ const rangeLabel = computed(() => {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.hover-readout {
-  display: flex;
-  align-items: center;
   gap: 6px;
-  font-size: 11px;
+  flex-wrap: wrap;
+}
+
+.date-sync-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+}
+
+.mini-nav-btn {
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: transparent;
   color: var(--text-muted);
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mini-nav-btn:hover {
   background: var(--bg-surface-subtle);
-  padding: 3px 8px;
-  border-radius: 6px;
-}
-
-.hover-readout strong {
   color: var(--text-primary);
-  font-weight: 600;
 }
 
-.range-select {
+.header-date-input {
+  border: none;
+  background: transparent;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  outline: none;
+  width: 110px;
+}
+
+.today-reset-btn {
+  border: 1px solid var(--accent-primary);
+  background: linear-gradient(180deg, var(--accent-primary-top) 0%, var(--accent-primary) 100%);
+  color: var(--accent-primary-text);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 0 var(--accent-primary-lip);
+}
+
+.today-reset-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--accent-primary-lip);
+}
+
+.log-btn {
   height: 28px;
   padding: 0 10px;
   border-radius: 7px;
   border: 1px solid var(--border-color);
+  background: linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-bottom) 100%);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 0 var(--btn-lip);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform 130ms var(--ease-out), box-shadow 130ms var(--ease-out), color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .log-btn:hover {
+    transform: translateY(-1px);
+    border-color: var(--accent-soft-border);
+    color: var(--accent-text);
+  }
+}
+
+.log-btn:active {
+  transform: translateY(1.5px) scale(0.97);
+  box-shadow: 0 1px 0 var(--btn-lip);
+}
+
+.range-select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
   background: var(--bg-surface);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--text-secondary);
 }
 
-.heatmap-wrap {
+/* GitHub Contribution Graph (Larger Points) */
+.gh-scroll-wrap {
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding: 4px 2px 4px;
 }
 
-.heatmap-grid {
-  display: grid;
-  grid-template-columns: 44px repeat(9, minmax(32px, 1fr));
+.gh-graph {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
+}
+
+.gh-graph.mode-6months {
+  min-width: 560px;
+}
+
+.gh-graph.mode-year {
+  min-width: 840px;
+}
+
+.gh-graph.mode-12weeks {
+  min-width: 360px;
+}
+
+.gh-month-row {
+  display: flex;
   align-items: center;
-  min-width: 440px;
+  gap: 8px;
 }
 
-.hour-label {
-  font-size: 11px;
-  color: var(--text-subtle);
-  text-align: right;
-  padding-right: 6px;
-}
-
-.heat-cell {
-  height: 26px;
-  border-radius: 5px;
-  border: 1px solid transparent;
-  transition: transform 0.12s ease, border-color 0.12s ease;
-}
-
-.heat-cell:hover {
-  transform: scale(1.04);
-  border-color: var(--text-muted);
-}
-
-.level-empty {
-  background: var(--heat-empty);
-}
-
-.level-blush {
-  background: var(--heat-blush);
-}
-
-.level-mid {
-  background: var(--heat-mid);
-}
-
-.level-high {
-  background: var(--heat-high);
-}
-
-.day-label {
-  padding-top: 4px;
-  text-align: center;
-  font-size: 10.5px;
-  color: var(--text-subtle);
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-}
-
-.day-label.today {
-  color: var(--text-primary);
-  font-weight: 700;
-  position: relative;
-}
-
-.day-label.today::after {
-  content: '';
-  display: block;
+.gh-day-spacer {
   width: 28px;
-  height: 2px;
-  border-radius: 999px;
-  background: var(--text-primary);
-  margin: 3px auto 0;
+  flex-shrink: 0;
 }
 
-.today-tag {
-  font-size: 9.5px;
-  font-weight: 600;
+.gh-months-track {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+  align-items: end;
+  height: 16px;
 }
 
-.timeline-strip {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 12px;
+.gh-month-lbl {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: visible;
+  line-height: 1;
+}
+
+.gh-body-row {
   display: flex;
-  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.gh-weekdays-col {
+  width: 28px;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  gap: 4px;
+  align-items: center;
+}
+
+.gh-weekdays-col span {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+.gh-weeks-grid {
+  flex: 1;
+  display: grid;
   gap: 4px;
 }
 
-.timeline-row {
+.gh-week-col {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.gh-cell {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 28px;
+  border-radius: 5px;
+  border: 1px solid var(--gh-0-border);
+  padding: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 0 rgba(15, 23, 42, 0.14);
+  transition: transform 110ms var(--ease-out), box-shadow 110ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gh-cell:hover {
+    transform: translateY(-1px) scale(1.1);
+    z-index: 2;
+    outline: 1.5px solid var(--accent-primary);
+  }
+}
+
+.gh-cell:active {
+  transform: translateY(1px) scale(0.95);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.14);
+}
+
+.gh-cell.is-selected {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+  z-index: 2;
+}
+
+.gh-cell.is-today {
+  outline: 1.5px solid var(--text-muted);
+}
+
+.gh-level-0 {
+  background: var(--gh-0);
+}
+
+.gh-level-1 {
+  background: var(--gh-1);
+}
+
+.gh-level-2 {
+  background: var(--gh-2);
+}
+
+.gh-level-3 {
+  background: var(--gh-3);
+}
+
+.gh-level-4 {
+  background: var(--gh-4);
+}
+
+.gh-footer {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 18px;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 22px;
+  padding-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  flex-wrap: wrap;
 }
 
-.time-col {
-  width: 40px;
-  font-size: 10.5px;
-  color: var(--text-subtle);
-  flex-shrink: 0;
+.gh-status-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 
-.active-time {
+.gh-status-left strong {
   color: var(--text-primary);
   font-weight: 600;
 }
 
-.track-wrap {
-  position: relative;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  min-height: 36px;
+.task-codes {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
 }
 
-.track-line {
-  width: 100%;
-  height: 1px;
-  background: var(--border-color);
+.learn-muted {
+  color: var(--text-muted);
 }
 
-.track-wrap .track-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
+.sep-dot {
+  opacity: 0.6;
 }
 
-.track-line.faint {
-  opacity: 0.5;
-}
-
-.track-dot {
-  position: absolute;
-  left: 11%;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--text-primary);
-  z-index: 1;
-}
-
-.event-pill {
-  position: relative;
-  z-index: 1;
-  margin-left: auto;
-  margin-right: 4%;
+.gh-legend {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 9px;
-  background: #0f172a;
-  color: #ffffff;
-  font-size: 11.5px;
-  font-weight: 500;
-  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18);
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
-.event-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: #34d399;
-  flex-shrink: 0;
-}
-
-.event-title {
-  white-space: nowrap;
-}
-
-.event-avatars {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 4px;
-}
-
-.ev-avatar,
-.ev-extra {
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  font-size: 9.5px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1.5px solid #0f172a;
-}
-
-.ev-avatar {
-  background: #334155;
-  color: #f8fafc;
-}
-
-.ev-extra {
-  margin-left: -6px;
-  background: #475569;
-  color: #e2e8f0;
-}
-
-@media (max-width: 640px) {
-  .event-title {
-    white-space: normal;
-  }
+.gh-swatch {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  border: 1px solid var(--gh-0-border);
+  display: inline-block;
 }
 </style>

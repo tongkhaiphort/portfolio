@@ -156,9 +156,10 @@ function iconForAction(action: string): IconName {
 }
 
 .stream-node.action-commit {
-  background: #0f172a;
+  background: linear-gradient(135deg, var(--accent-primary-top) 0%, var(--accent-primary-hover) 100%);
   color: #ffffff;
-  border-color: #0f172a;
+  border-color: var(--accent-primary);
+  box-shadow: 0 2px 6px var(--accent-primary-glow);
 }
 
 .stream-content {

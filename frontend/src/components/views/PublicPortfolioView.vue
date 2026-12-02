@@ -39,12 +39,19 @@ function submitPublicContact(): void {
     </div>
 
     <section class="card hero-card">
-      <div class="hero-badge">
-        <span class="live-dot" />
-        Available for Lead Engineering & Advisory
+      <div class="hero-identity-row">
+        <div v-if="profile.avatar_url" class="pub-avatar-frame">
+          <img :src="profile.avatar_url" :alt="profile.full_name" class="pub-avatar-img" />
+        </div>
+        <div class="hero-copy">
+          <div class="hero-badge">
+            <span class="live-dot" />
+            Available for Lead Engineering & Advisory
+          </div>
+          <h1>{{ profile.full_name }}</h1>
+          <p class="hero-headline">{{ profile.headline }}</p>
+        </div>
       </div>
-      <h1>{{ profile.full_name }}</h1>
-      <p class="hero-headline">{{ profile.headline }}</p>
       <p class="hero-bio">{{ profile.bio }}</p>
     </section>
 
@@ -116,22 +123,53 @@ function submitPublicContact(): void {
 }
 
 .preview-banner {
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: #0f172a;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: linear-gradient(125deg, #214e8a 0%, #2d74c8 50%, #52b1f2 100%);
+  border: 1px solid rgba(186, 230, 253, 0.45);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 12.5px;
   font-weight: 500;
+  box-shadow: 0 8px 20px -6px rgba(21, 58, 108, 0.32);
 }
 
 .hero-card {
   padding: 28px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+}
+
+.hero-identity-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pub-avatar-frame {
+  width: 78px;
+  height: 78px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 2px solid var(--border-color);
+  box-shadow: var(--shadow-card);
+  flex-shrink: 0;
+}
+
+.pub-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .hero-badge {
@@ -237,7 +275,7 @@ function submitPublicContact(): void {
 
 .bar-fill {
   height: 100%;
-  background: var(--accent-primary);
+  background: linear-gradient(90deg, var(--accent-primary-hover) 0%, var(--accent-primary-top) 100%);
 }
 
 .contact-form {

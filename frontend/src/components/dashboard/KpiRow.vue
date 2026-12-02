@@ -22,10 +22,10 @@ const {
 <template>
   <section class="kpi-grid" aria-label="Workspace key performance indicators">
     <!-- Card 1: TOTAL TASKS -->
-    <article class="card kpi-card">
+    <article class="card kpi-card kpi-sky">
       <div class="kpi-top">
         <span class="kpi-label">TOTAL TASKS</span>
-        <button type="button" class="kpi-icon-box" title="Open Todo List" @click="setNav('todos')">
+        <button type="button" class="kpi-icon-box sky-icon" title="Open Todo List" @click="setNav('todos')">
           <AppIcon name="sliders" :size="13" />
         </button>
       </div>
@@ -45,10 +45,10 @@ const {
     </article>
 
     <!-- Card 2: IN-PROGRESS FLOW -->
-    <article class="card kpi-card">
+    <article class="card kpi-card kpi-blue">
       <div class="kpi-top">
         <span class="kpi-label">IN-PROGRESS FLOW</span>
-        <span class="kpi-icon-box">
+        <span class="kpi-icon-box blue-icon">
           <AppIcon name="refresh" :size="13" />
         </span>
       </div>
@@ -70,10 +70,10 @@ const {
     </article>
 
     <!-- Card 3: COMPLETION RATE -->
-    <article class="card kpi-card">
+    <article class="card kpi-card kpi-emerald">
       <div class="kpi-top">
         <span class="kpi-label">COMPLETION RATE</span>
-        <span class="kpi-icon-box">
+        <span class="kpi-icon-box emerald-icon">
           <AppIcon name="check-circle" :size="13" />
         </span>
       </div>
@@ -122,10 +122,60 @@ const {
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
+  position: relative;
+  overflow: hidden;
+  border-top-width: 2.5px;
+  animation: kpiReveal 240ms var(--ease-out) backwards;
+}
+
+.kpi-card:nth-child(1) {
+  animation-delay: 0ms;
+}
+
+.kpi-card:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.kpi-card:nth-child(3) {
+  animation-delay: 70ms;
+}
+
+.kpi-card:nth-child(4) {
+  animation-delay: 95ms;
+}
+
+@keyframes kpiReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kpi-card {
+    animation: none;
+  }
+}
+
+.kpi-sky {
+  border-top-color: var(--accent-primary);
+}
+
+.kpi-blue {
+  border-top-color: var(--info-text);
+}
+
+.kpi-emerald {
+  border-top-color: var(--success-dot);
 }
 
 .critical-card {
   border-color: var(--danger-border);
+  border-top-color: var(--danger-dot);
   background: linear-gradient(180deg, var(--bg-surface) 0%, var(--danger-bg) 160%);
 }
 
@@ -138,7 +188,7 @@ const {
 .kpi-label {
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.065em;
   color: var(--text-muted);
 }
 
@@ -147,15 +197,34 @@ const {
 }
 
 .kpi-icon-box {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   border: 1px solid var(--border-color);
   background: var(--bg-surface-subtle);
   color: var(--text-muted);
+  box-shadow: 0 2px 0 rgba(15, 23, 42, 0.06);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.sky-icon {
+  border-color: var(--accent-soft-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.blue-icon {
+  border-color: var(--info-border);
+  background: var(--info-bg);
+  color: var(--info-text);
+}
+
+.emerald-icon {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-text);
 }
 
 .critical-icon {
@@ -173,8 +242,10 @@ const {
 .kpi-value {
   font-size: 26px;
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.025em;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-optical-sizing: auto;
+  font-variant-numeric: tabular-nums;
   color: var(--text-primary);
 }
 
@@ -210,8 +281,8 @@ const {
 .progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--accent-primary);
-  transition: width 0.25s ease;
+  background: linear-gradient(90deg, var(--accent-primary-hover) 0%, var(--accent-primary-top) 100%);
+  transition: width 240ms var(--ease-out);
 }
 
 .kpi-foot-row {
@@ -237,12 +308,13 @@ const {
   display: flex;
   flex-direction: column;
   padding: 5px 7px;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: 10.5px;
   line-height: 1.25;
   border: 1px solid var(--border-color);
   background: var(--bg-surface-subtle);
   color: var(--text-secondary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 2px 0 rgba(15, 23, 42, 0.06);
 }
 
 .flow-chip strong {
@@ -259,6 +331,26 @@ const {
 
 .flow-chip.urgent strong {
   color: var(--danger-text);
+}
+
+.flow-chip.high {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning-text);
+}
+
+.flow-chip.high strong {
+  color: var(--warning-text);
+}
+
+.flow-chip.normal {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft-border);
+  color: var(--accent-text);
+}
+
+.flow-chip.normal strong {
+  color: var(--accent-text);
 }
 
 .trend-good {

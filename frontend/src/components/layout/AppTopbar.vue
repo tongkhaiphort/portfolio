@@ -23,6 +23,7 @@ const {
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const showNotifications = ref(false)
 const showSearchResults = ref(false)
+const searchOpenedByKeyboard = ref(false)
 
 const breadcrumbMap: Record<NavSectionId, { group: string; page: string }> = {
   dashboard: { group: 'Dashboard', page: 'Overview' },
@@ -73,11 +74,13 @@ function handleSidebarToggle(): void {
 function handleKeydown(event: KeyboardEvent): void {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
+    searchOpenedByKeyboard.value = true
     searchInputRef.value?.focus()
     showSearchResults.value = true
   } else if (event.key === 'Escape') {
     showSearchResults.value = false
     showNotifications.value = false
+    searchOpenedByKeyboard.value = false
   }
 }
 
@@ -124,25 +127,32 @@ onUnmounted(() => {
           type="text"
           class="search-input"
           placeholder="Search tasks, projects, skills..."
+          @pointerdown="searchOpenedByKeyboard = false"
           @focus="showSearchResults = true"
         />
         <kbd class="kbd-hint mono">⌘K</kbd>
 
-        <div v-if="showSearchResults && searchQuery.trim()" class="search-dropdown card">
-          <div v-if="searchResults.length === 0" class="search-empty">
-            No matching tasks, projects, or skills.
-          </div>
-          <button
-            v-for="item in searchResults"
-            :key="item.id"
-            type="button"
-            class="search-result-row"
-            @click="selectResult(item.nav)"
+        <Transition :name="searchOpenedByKeyboard ? '' : 'material-pop'">
+          <div
+            v-if="showSearchResults && searchQuery.trim()"
+            class="search-dropdown card"
+            :class="{ instant: searchOpenedByKeyboard }"
           >
-            <span class="result-type">{{ item.type }}</span>
-            <span class="result-label">{{ item.label }}</span>
-          </button>
-        </div>
+            <div v-if="searchResults.length === 0" class="search-empty">
+              No matching tasks, projects, or skills.
+            </div>
+            <button
+              v-for="item in searchResults"
+              :key="item.id"
+              type="button"
+              class="search-result-row"
+              @click="selectResult(item.nav)"
+            >
+              <span class="result-type">{{ item.type }}</span>
+              <span class="result-label">{{ item.label }}</span>
+            </button>
+          </div>
+        </Transition>
       </div>
     </div>
 
@@ -167,27 +177,32 @@ onUnmounted(() => {
           <span v-if="unreadMessagesCount > 0" class="notif-dot" />
         </button>
 
-        <div v-if="showNotifications" class="notif-popover card">
-          <div class="notif-header">
-            <span>Notifications</span>
-            <button type="button" class="notif-link" @click="setNav('messages'); showNotifications = false">
-              View inbox
-            </button>
+        <Transition name="material-pop">
+          <div v-if="showNotifications" class="notif-popover card">
+            <div class="notif-header">
+              <span>Notifications</span>
+              <button type="button" class="notif-link" @click="setNav('messages'); showNotifications = false">
+                View inbox
+              </button>
+            </div>
+            <div
+              v-for="msg in contacts.slice(0, 3)"
+              :key="msg.id"
+              class="notif-item"
+              @click="setNav('messages'); showNotifications = false"
+            >
+              <div class="notif-title">{{ msg.name }} · {{ msg.company || 'Visitor' }}</div>
+              <div class="notif-sub">{{ msg.subject }}</div>
+            </div>
           </div>
-          <div
-            v-for="msg in contacts.slice(0, 3)"
-            :key="msg.id"
-            class="notif-item"
-            @click="setNav('messages'); showNotifications = false"
-          >
-            <div class="notif-title">{{ msg.name }} · {{ msg.company || 'Visitor' }}</div>
-            <div class="notif-sub">{{ msg.subject }}</div>
-          </div>
-        </div>
+        </Transition>
       </div>
 
       <button type="button" class="profile-chip" @click="setNav('profile')">
-        <span class="chip-avatar">{{ profile.initials }}</span>
+        <span class="chip-avatar">
+          <img v-if="profile.avatar_url" :src="profile.avatar_url" :alt="profile.full_name" class="chip-avatar-img" />
+          <span v-else>{{ profile.initials }}</span>
+        </span>
         <span class="chip-meta">
           <span class="chip-name">{{ profile.full_name }}</span>
           <span class="chip-role">{{ profile.admin_label }}</span>
@@ -202,8 +217,11 @@ onUnmounted(() => {
 .topbar {
   height: 58px;
   padding: 0 24px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-color);
+  background: var(--surface-glass);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -211,6 +229,22 @@ onUnmounted(() => {
   position: sticky;
   top: 0;
   z-index: 30;
+}
+
+.topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -14px;
+  height: 14px;
+  background: linear-gradient(180deg, rgba(14, 74, 128, 0.06) 0%, transparent 100%);
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .topbar {
+  background: var(--surface-glass);
+  border-bottom-color: rgba(186, 230, 253, 0.14);
 }
 
 .topbar-left {
@@ -224,19 +258,28 @@ onUnmounted(() => {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid var(--border-color);
+  background: linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-bottom) 100%);
   color: var(--text-secondary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 2px 0 var(--btn-lip);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: transform 130ms var(--ease-out), box-shadow 130ms var(--ease-out), color 140ms ease;
 }
 
-.icon-btn:hover {
-  background: var(--bg-surface-subtle);
-  color: var(--text-primary);
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn:hover {
+    transform: translateY(-1px);
+    color: var(--accent-text);
+    border-color: var(--accent-soft-border);
+  }
+}
+
+.icon-btn:active {
+  transform: translateY(1px) scale(0.95);
+  box-shadow: 0 1px 0 var(--btn-lip);
 }
 
 .breadcrumb {
@@ -318,8 +361,18 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   padding: 6px;
+  background: var(--surface-glass-popover);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border-top: 1px solid var(--glass-edge);
   box-shadow: var(--shadow-popover);
+  transform-origin: top center;
   z-index: 50;
+}
+
+.search-dropdown.instant {
+  transition-duration: 0ms !important;
+  animation: none !important;
 }
 
 .search-empty {
@@ -389,7 +442,12 @@ onUnmounted(() => {
   top: calc(100% + 8px);
   width: 280px;
   padding: 10px;
+  background: var(--surface-glass-popover);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border-top: 1px solid var(--glass-edge);
   box-shadow: var(--shadow-popover);
+  transform-origin: top right;
   z-index: 50;
 }
 
@@ -455,13 +513,22 @@ onUnmounted(() => {
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  background: #0f172a;
+  background: linear-gradient(135deg, var(--accent-primary-top) 0%, var(--accent-primary-hover) 100%);
   color: #ffffff;
   font-size: 11px;
   font-weight: 600;
+  box-shadow: 0 2px 6px var(--accent-primary-glow);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+}
+
+.chip-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .chip-meta {

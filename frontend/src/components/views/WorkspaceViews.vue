@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { useDashboardState } from '@/composables/useDashboardState'
 import AppIcon from '@/components/icons/AppIcon.vue'
+import ProfileView from '@/components/views/ProfileView.vue'
 
 const {
   activeNav,
-  profile,
-  tasks,
   projects,
   skills,
   experiences,
@@ -16,85 +15,15 @@ const {
   createModalMode,
   markContactRead,
   toggleSetting,
-  notify,
 } = useDashboardState()
 </script>
 
 <template>
-  <div class="subview-wrap">
-    <!-- CALENDAR -->
-    <template v-if="activeNav === 'calendar'">
-      <div class="view-head">
-        <div>
-          <h1 class="view-title">Sprint Calendar & Deadlines</h1>
-          <p class="view-sub">Upcoming milestones, team architecture syncs, and task due windows.</p>
-        </div>
-      </div>
-      <div class="grid-two">
-        <div class="card panel">
-          <h3 class="section-heading">Upcoming Due Dates</h3>
-          <div class="list-rows">
-            <div v-for="task in tasks.filter((t) => t.status !== 'done')" :key="task.id" class="list-row">
-              <span class="ticket-code">{{ task.due_date || 'TBD' }}</span>
-              <div class="row-main">
-                <div class="row-title">{{ task.title }}</div>
-                <div class="row-meta">{{ task.code }} · {{ task.due_label }}</div>
-              </div>
-              <span class="pill-badge">{{ task.priority }}</span>
-            </div>
-          </div>
-        </div>
-        <div class="card panel">
-          <h3 class="section-heading">Scheduled Sessions</h3>
-          <div class="event-box">
-            <strong>Team Sync & Architecture Review</strong>
-            <p>Today · 09:00 AM – 09:45 AM · 4 Engineers</p>
-          </div>
-          <div class="event-box">
-            <strong>Portfolio v2.4 Performance Audit</strong>
-            <p>08 Apr · 02:00 PM – 03:00 PM · Lighthouse & WebGL</p>
-          </div>
-        </div>
-      </div>
-    </template>
+  <ProfileView v-if="activeNav === 'profile'" />
 
-    <!-- PROFILE -->
-    <template v-else-if="activeNav === 'profile'">
-      <div class="view-head">
-        <div>
-          <h1 class="view-title">My Profile</h1>
-          <p class="view-sub">Public portfolio identity backed by the <code>profiles</code> table.</p>
-        </div>
-        <button type="button" class="btn btn-primary" @click="notify('Profile changes saved')">
-          Save Profile
-        </button>
-      </div>
-      <div class="card panel form-grid">
-        <label class="field">
-          <span class="field-label">Full Name</span>
-          <input v-model="profile.full_name" type="text" class="field-input" />
-        </label>
-        <label class="field">
-          <span class="field-label">Headline</span>
-          <input v-model="profile.headline" type="text" class="field-input" />
-        </label>
-        <label class="field">
-          <span class="field-label">Location</span>
-          <input v-model="profile.location" type="text" class="field-input" />
-        </label>
-        <label class="field">
-          <span class="field-label">Email</span>
-          <input v-model="profile.email" type="email" class="field-input" />
-        </label>
-        <label class="field full-span">
-          <span class="field-label">Bio</span>
-          <textarea v-model="profile.bio" rows="3" class="field-input" />
-        </label>
-      </div>
-    </template>
-
+  <div v-else class="subview-wrap">
     <!-- PROJECTS -->
-    <template v-else-if="activeNav === 'projects'">
+    <template v-if="activeNav === 'projects'">
       <div class="view-head">
         <div>
           <h1 class="view-title">Projects</h1>
@@ -344,27 +273,48 @@ const {
 
 .progress-inner {
   height: 100%;
-  background: var(--accent-primary);
+  background: linear-gradient(90deg, var(--accent-primary-hover) 0%, var(--accent-primary-top) 100%);
 }
 
 .filter-pills {
   display: flex;
-  gap: 4px;
+  gap: 5px;
 }
 
 .pill-btn {
   border: 1px solid var(--border-color);
-  background: var(--bg-surface);
-  border-radius: 6px;
-  padding: 3px 10px;
+  background: linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-bottom) 100%);
+  border-radius: 7px;
+  padding: 4px 11px;
   font-size: 11.5px;
+  font-weight: 600;
   text-transform: capitalize;
+  color: var(--text-secondary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 2px 0 var(--btn-lip);
+  transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out), color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pill-btn:hover {
+    transform: translateY(-1px);
+    color: var(--text-primary);
+  }
+}
+
+.pill-btn:active {
+  transform: scale(0.97);
 }
 
 .pill-btn.active {
-  background: var(--accent-primary);
+  background: linear-gradient(180deg, var(--accent-primary-top) 0%, var(--accent-primary) 100%);
   color: var(--accent-primary-text);
-  border-color: var(--accent-primary);
+  border-color: var(--accent-primary-lip);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 2px 0 var(--accent-primary-lip),
+    0 4px 10px var(--accent-primary-glow);
 }
 
 .list-rows {
@@ -398,8 +348,8 @@ const {
 }
 
 .check-box.checked {
-  background: #64748b;
-  border-color: #64748b;
+  background: var(--accent-primary);
+  border-color: var(--accent-primary-lip);
 }
 
 .row-main {

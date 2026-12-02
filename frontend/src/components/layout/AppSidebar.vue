@@ -83,6 +83,7 @@ const systemItems: NavItem[] = [
           <span
             v-if="!sidebarCollapsed && item.badge && item.badge > 0"
             class="nav-badge"
+            :class="{ 'badge-alert': item.id === 'messages', 'badge-sky': item.id === 'todos' }"
           >
             {{ item.badge }}
           </span>
@@ -107,6 +108,7 @@ const systemItems: NavItem[] = [
           <span
             v-if="!sidebarCollapsed && item.badge && item.badge > 0"
             class="nav-badge"
+            :class="{ 'badge-alert': item.id === 'messages', 'badge-sky': item.id === 'todos' }"
           >
             {{ item.badge }}
           </span>
@@ -134,11 +136,16 @@ const systemItems: NavItem[] = [
 
     <div class="sidebar-footer">
       <div class="user-card">
-        <div class="user-avatar">{{ profile.initials }}</div>
-        <div v-if="!sidebarCollapsed" class="user-meta">
-          <div class="user-name">{{ profile.full_name }}</div>
-          <div class="user-role">{{ profile.role_title }}</div>
-        </div>
+        <button type="button" class="user-profile-link" title="Open My Profile" @click="setNav('profile')">
+          <div class="user-avatar">
+            <img v-if="profile.avatar_url" :src="profile.avatar_url" :alt="profile.full_name" class="user-avatar-img" />
+            <span v-else>{{ profile.initials }}</span>
+          </div>
+          <div v-if="!sidebarCollapsed" class="user-meta">
+            <div class="user-name">{{ profile.full_name }}</div>
+            <div class="user-role">{{ profile.role_title }}</div>
+          </div>
+        </button>
         <button
           v-if="!sidebarCollapsed"
           type="button"
@@ -170,7 +177,7 @@ const systemItems: NavItem[] = [
   top: 0;
   display: flex;
   flex-direction: column;
-  background: var(--sidebar-bg);
+  background: linear-gradient(180deg, var(--sidebar-bg) 0%, var(--sidebar-bg-deep) 100%);
   color: var(--sidebar-text);
   border-right: 1px solid var(--sidebar-border);
   transition: width 0.2s ease, min-width 0.2s ease, transform 0.2s ease;
@@ -202,11 +209,15 @@ const systemItems: NavItem[] = [
 }
 
 .brand-badge {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  background: #ffffff;
-  color: #0f172a;
+  width: 29px;
+  height: 29px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 2px 0 #0369a1,
+    0 4px 12px rgba(14, 165, 233, 0.42);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -223,9 +234,9 @@ const systemItems: NavItem[] = [
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #94a3b8;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(224, 242, 254, 0.14);
+  color: #e0f2fe;
+  border: 1px solid rgba(224, 242, 254, 0.22);
 }
 
 .sidebar-nav {
@@ -257,14 +268,15 @@ const systemItems: NavItem[] = [
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 8px;
-  border: none;
+  border-radius: 9px;
+  border: 1px solid transparent;
   background: transparent;
-  color: #94a3b8;
+  color: #cde5fc;
   font-size: 13px;
   font-weight: 500;
   text-align: left;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  position: relative;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
 }
 
 .sidebar.collapsed .nav-item {
@@ -273,13 +285,26 @@ const systemItems: NavItem[] = [
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.nav-item:active {
+  transform: translateY(1px);
 }
 
 .nav-item.active {
   background: var(--sidebar-active-bg);
+  border-color: rgba(224, 242, 254, 0.38);
   color: var(--sidebar-text-active);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 0 rgba(12, 35, 68, 0.45),
+    0 4px 14px rgba(14, 165, 233, 0.24);
+}
+
+.nav-item.active .nav-icon-wrap {
+  color: #e0f2fe;
 }
 
 .nav-icon-wrap {
@@ -311,6 +336,18 @@ const systemItems: NavItem[] = [
   justify-content: center;
 }
 
+.nav-badge.badge-sky {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  color: #ffffff;
+  box-shadow: 0 1px 0 #0369a1;
+}
+
+.nav-badge.badge-alert {
+  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 100%);
+  color: #ffffff;
+  box-shadow: 0 1px 0 #881337;
+}
+
 .sidebar-footer {
   padding: 12px 10px;
   border-top: 1px solid var(--sidebar-border);
@@ -326,6 +363,19 @@ const systemItems: NavItem[] = [
   border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
+.user-profile-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+}
+
 .sidebar.collapsed .user-card {
   justify-content: center;
   padding: 6px;
@@ -335,15 +385,24 @@ const systemItems: NavItem[] = [
   width: 30px;
   height: 30px;
   border-radius: 999px;
-  background: #1e293b;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   color: #ffffff;
   font-size: 11px;
   font-weight: 600;
+  box-shadow: 0 2px 6px rgba(14, 165, 233, 0.42);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.user-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .user-meta {
@@ -354,13 +413,13 @@ const systemItems: NavItem[] = [
 .user-name {
   font-size: 12.5px;
   font-weight: 600;
-  color: #f8fafc;
+  color: #ffffff;
   line-height: 1.25;
 }
 
 .user-role {
   font-size: 11px;
-  color: #94a3b8;
+  color: #bae6fd;
   line-height: 1.25;
 }
 
@@ -370,7 +429,7 @@ const systemItems: NavItem[] = [
   border-radius: 6px;
   border: none;
   background: transparent;
-  color: #94a3b8;
+  color: #bae6fd;
   display: inline-flex;
   align-items: center;
   justify-content: center;

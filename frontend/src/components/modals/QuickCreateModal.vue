@@ -1,49 +1,260 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useDashboardState } from '@/composables/useDashboardState'
+import {
+  computePointerVelocity,
+  createInterruptibleSpring,
+  prefersReducedMotion,
+  projectMomentum,
+  rubberband,
+  type VelocitySample,
+} from '@/composables/useAppleMotion'
 import type { TaskPriority } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
 
-const { createModalMode, addTask, addProject } = useDashboardState()
+const { createModalMode, activeCalendarDate, addTask, addProject } = useDashboardState()
 
 const taskTitle = ref('')
 const taskCode = ref('')
 const taskPriority = ref<TaskPriority>('high')
-const taskDue = ref('Today 18:00')
+const taskCategory = ref('#Frontend')
+const taskDate = ref(activeCalendarDate.value)
 
 const projectTitle = ref('')
 const projectSummary = ref('')
 const projectStack = ref('Vue 3, Laravel, TypeScript')
 const projectUrl = ref('https://novaportfolio.dev')
 const projectFeatured = ref(true)
+const titleError = ref('')
+
+// Interruptible Apple springs for material presentation and 1:1 vertical drag gesture
+const presence = ref(0)
+const dragY = ref(0)
+const isDragging = ref(false)
+const isDismissing = ref(false)
+
+const presenceSpring = createInterruptibleSpring(0)
+const dragSpring = createInterruptibleSpring(0)
+
+let activePointerId: number | null = null
+let grabStartY = 0
+let grabStartOffset = 0
+let grabStartTime = 0
+let velocitySamples: VelocitySample[] = []
+
+function openSheet(): void {
+  isDismissing.value = false
+  dragY.value = 0
+  dragSpring.setImmediate(0)
+
+  if (prefersReducedMotion()) {
+    presence.value = 1
+    presenceSpring.setImmediate(1)
+    return
+  }
+
+  presence.value = 0.01
+  presenceSpring.setImmediate(0.01)
+  requestAnimationFrame(() => {
+    presenceSpring.animateTo(1, {
+      dampingRatio: 1.0,
+      response: 0.34,
+      precision: 0.005,
+      onUpdate: (v) => {
+        presence.value = v
+      },
+    })
+  })
+}
+
+function closeSheet(releaseVelocityY = 0): void {
+  if (!createModalMode.value || isDismissing.value) return
+  isDismissing.value = true
+
+  if (prefersReducedMotion()) {
+    presenceSpring.setImmediate(0)
+    dragSpring.setImmediate(0)
+    createModalMode.value = null
+    isDismissing.value = false
+    return
+  }
+
+  const targetOffset = releaseVelocityY > 120 ? 180 : 22
+  dragSpring.animateTo(targetOffset, {
+    dampingRatio: releaseVelocityY > 120 ? 0.85 : 1.0,
+    response: 0.26,
+    velocity: releaseVelocityY,
+    onUpdate: (v) => {
+      dragY.value = v
+    },
+  })
+
+  presenceSpring.animateTo(0, {
+    dampingRatio: 1.0,
+    response: 0.22,
+    precision: 0.01,
+    onUpdate: (v) => {
+      presence.value = v
+    },
+    onComplete: () => {
+      createModalMode.value = null
+      isDismissing.value = false
+    },
+  })
+}
 
 watch(createModalMode, (mode) => {
+  titleError.value = ''
   if (mode === 'task') {
     taskTitle.value = ''
     taskCode.value = ''
     taskPriority.value = 'high'
-    taskDue.value = 'Today 18:00'
+    taskCategory.value = '#Frontend'
+    taskDate.value = activeCalendarDate.value
+    openSheet()
   } else if (mode === 'project') {
     projectTitle.value = ''
     projectSummary.value = ''
     projectStack.value = 'Vue 3, Laravel, TypeScript'
     projectUrl.value = 'https://novaportfolio.dev'
     projectFeatured.value = true
+    openSheet()
   }
 })
 
+function onHeaderPointerDown(e: PointerEvent): void {
+  if (isDragging.value) return
+  const target = e.target as HTMLElement | null
+  if (target?.closest('button, input, select, textarea')) return
+
+  const headerEl = e.currentTarget as HTMLElement
+  headerEl.setPointerCapture(e.pointerId)
+  activePointerId = e.pointerId
+  isDragging.value = true
+  isDismissing.value = false
+
+  // Grab directly from current live transform (interruptible mid-flight)
+  grabStartY = e.clientY
+  grabStartOffset = dragSpring.getValue()
+  grabStartTime = performance.now()
+  velocitySamples = [{ value: e.clientY, time: grabStartTime }]
+  dragSpring.stop()
+}
+
+function onHeaderPointerMove(e: PointerEvent): void {
+  if (!isDragging.value || activePointerId !== e.pointerId) return
+  const rawDelta = grabStartOffset + (e.clientY - grabStartY)
+  const nextY = rawDelta < 0 ? rubberband(rawDelta, 150, 0.55) : rawDelta
+
+  dragSpring.setImmediate(nextY)
+  dragY.value = nextY
+
+  // Gently lift dimming scrim proportional to downward dismiss travel
+  const scrimFactor = Math.max(0.25, 1 - Math.max(0, nextY) / 420)
+  presenceSpring.setImmediate(scrimFactor)
+  presence.value = scrimFactor
+
+  velocitySamples.push({ value: e.clientY, time: performance.now() })
+  if (velocitySamples.length > 8) velocitySamples.shift()
+}
+
+function onHeaderPointerUp(e: PointerEvent): void {
+  if (!isDragging.value || activePointerId !== e.pointerId) return
+  const headerEl = e.currentTarget as HTMLElement
+  if (headerEl.hasPointerCapture(e.pointerId)) {
+    headerEl.releasePointerCapture(e.pointerId)
+  }
+
+  isDragging.value = false
+  activePointerId = null
+
+  const releaseVelocity = computePointerVelocity(velocitySamples)
+  const projectedEnd = dragY.value + projectMomentum(releaseVelocity, 0.992)
+  const elapsedMs = Math.max(1, performance.now() - grabStartTime)
+  const quickFlickVelocity = (e.clientY - grabStartY) / elapsedMs
+
+  if (projectedEnd > 110 || (dragY.value > 18 && quickFlickVelocity > 0.35)) {
+    closeSheet(Math.max(releaseVelocity, 220))
+    return
+  }
+
+  // Interrupt and spring smoothly back from release velocity without brick-walling
+  dragSpring.animateTo(0, {
+    dampingRatio: Math.abs(releaseVelocity) > 280 ? 0.84 : 1.0,
+    response: 0.34,
+    velocity: releaseVelocity,
+    onUpdate: (v) => {
+      dragY.value = v
+    },
+  })
+  presenceSpring.animateTo(1, {
+    dampingRatio: 1.0,
+    response: 0.28,
+    precision: 0.005,
+    onUpdate: (v) => {
+      presence.value = v
+    },
+  })
+}
+
+const backdropStyle = computed(() => ({
+  opacity: presence.value,
+}))
+
+const sheetStyle = computed(() => {
+  const scale = 0.94 + 0.06 * presence.value
+  const enterLift = (1 - presence.value) * 18
+  return {
+    transform: `translate3d(0, ${dragY.value + enterLift}px, 0) scale(${scale})`,
+    opacity: presence.value,
+  }
+})
+
+function onWindowKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && createModalMode.value) {
+    closeSheet()
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onWindowKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onWindowKeydown)
+  presenceSpring.stop()
+  dragSpring.stop()
+})
+
+function formatDateLabel(iso: string): string {
+  if (!iso) return 'Due Today'
+  if (iso === '2024-10-21') return 'Due Today'
+  const parsed = new Date(`${iso}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) return iso
+  return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
 function handleSubmit(): void {
   if (createModalMode.value === 'task') {
-    if (!taskTitle.value.trim()) return
+    if (!taskTitle.value.trim()) {
+      titleError.value = 'Please enter a task title.'
+      return
+    }
     addTask({
       title: taskTitle.value,
       code: taskCode.value,
       priority: taskPriority.value,
-      due_label: taskDue.value,
+      category_tag: taskCategory.value,
+      start_date: taskDate.value || '2024-10-21',
+      due_date: taskDate.value || '2024-10-21',
+      due_label: formatDateLabel(taskDate.value),
       is_today: true,
     })
   } else if (createModalMode.value === 'project') {
-    if (!projectTitle.value.trim()) return
+    if (!projectTitle.value.trim()) {
+      titleError.value = 'Please enter a project title.'
+      return
+    }
     addProject({
       title: projectTitle.value,
       summary: projectSummary.value,
@@ -55,24 +266,44 @@ function handleSubmit(): void {
       is_featured: projectFeatured.value,
     })
   }
-  createModalMode.value = null
+  closeSheet()
 }
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="createModalMode" class="modal-backdrop" @click.self="createModalMode = null">
-      <div class="modal-card card" role="dialog" aria-modal="true">
-        <div class="modal-header">
-          <h3 class="modal-title">
-            {{ createModalMode === 'task' ? 'Create New Task' : 'Add Portfolio Project' }}
-          </h3>
-          <button type="button" class="close-btn" @click="createModalMode = null">
-            <AppIcon name="close" :size="16" />
-          </button>
+    <div
+      v-if="createModalMode"
+      class="modal-backdrop"
+      :style="backdropStyle"
+      @click.self="closeSheet()"
+    >
+      <div
+        class="modal-card card"
+        :class="{ dragging: isDragging }"
+        :style="sheetStyle"
+        role="dialog"
+        aria-modal="true"
+      >
+        <div
+          class="sheet-drag-zone"
+          @pointerdown="onHeaderPointerDown"
+          @pointermove="onHeaderPointerMove"
+          @pointerup="onHeaderPointerUp"
+          @pointercancel="onHeaderPointerUp"
+        >
+          <div class="sheet-grabber" aria-hidden="true" />
+          <div class="modal-header">
+            <h3 class="modal-title">
+              {{ createModalMode === 'task' ? 'Create New Task' : 'Add Portfolio Project' }}
+            </h3>
+            <button type="button" class="close-btn" @click="closeSheet()">
+              <AppIcon name="close" :size="16" />
+            </button>
+          </div>
         </div>
 
-        <form class="modal-form" @submit.prevent="handleSubmit">
+        <form class="modal-form" novalidate @submit.prevent="handleSubmit">
           <template v-if="createModalMode === 'task'">
             <label class="field">
               <span class="field-label">Task Title</span>
@@ -80,10 +311,12 @@ function handleSubmit(): void {
                 v-model="taskTitle"
                 type="text"
                 class="field-input"
+                :class="{ invalid: Boolean(titleError) }"
                 placeholder="e.g. Implement WebGL instanced shader"
-                required
                 autofocus
+                @input="titleError = ''"
               />
+              <span v-if="titleError" class="inline-error">{{ titleError }}</span>
             </label>
 
             <div class="field-row">
@@ -108,10 +341,23 @@ function handleSubmit(): void {
               </label>
             </div>
 
-            <label class="field">
-              <span class="field-label">Due Window</span>
-              <input v-model="taskDue" type="text" class="field-input" placeholder="Today 18:00" />
-            </label>
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">Category</span>
+                <select v-model="taskCategory" class="field-input">
+                  <option value="#Frontend">#Frontend</option>
+                  <option value="#API">#API</option>
+                  <option value="#Security">#Security</option>
+                  <option value="#DesignOps">#DesignOps</option>
+                  <option value="#Assets">#Assets</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Due Date</span>
+                <input v-model="taskDate" type="date" class="field-input" />
+              </label>
+            </div>
           </template>
 
           <template v-else>
@@ -121,10 +367,12 @@ function handleSubmit(): void {
                 v-model="projectTitle"
                 type="text"
                 class="field-input"
+                :class="{ invalid: Boolean(titleError) }"
                 placeholder="e.g. Distributed Query Profiler"
-                required
                 autofocus
+                @input="titleError = ''"
               />
+              <span v-if="titleError" class="inline-error">{{ titleError }}</span>
             </label>
 
             <label class="field">
@@ -154,7 +402,7 @@ function handleSubmit(): void {
           </template>
 
           <div class="modal-actions">
-            <button type="button" class="btn" @click="createModalMode = null">Cancel</button>
+            <button type="button" class="btn" @click="closeSheet()">Cancel</button>
             <button type="submit" class="btn btn-primary">
               {{ createModalMode === 'task' ? 'Create Task' : 'Publish Project' }}
             </button>
@@ -169,7 +417,9 @@ function handleSubmit(): void {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.52);
+  background: rgba(10, 26, 48, 0.44);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -180,37 +430,72 @@ function handleSubmit(): void {
 .modal-card {
   width: 100%;
   max-width: 460px;
-  padding: 20px;
+  padding: 10px 20px 20px;
+  background: var(--surface-glass-popover);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border-top: 1px solid var(--glass-edge);
   box-shadow: var(--shadow-popover);
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.modal-card.dragging {
+  user-select: none;
+}
+
+.sheet-drag-zone {
+  cursor: grab;
+  touch-action: none;
+  padding-top: 4px;
+}
+
+.sheet-drag-zone:active {
+  cursor: grabbing;
+}
+
+.sheet-grabber {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-color);
+  margin: 0 auto 10px;
 }
 
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .modal-title {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
 .close-btn {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
-  border: none;
+  border-radius: 8px;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: transform 85ms ease-out, background-color 140ms ease, color 140ms ease;
 }
 
 .close-btn:hover {
   background: var(--bg-surface-subtle);
   color: var(--text-primary);
+}
+
+.close-btn:active {
+  transform: scale(0.92);
 }
 
 .modal-form {
@@ -232,23 +517,37 @@ function handleSubmit(): void {
 }
 
 .field-label {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.03em;
   color: var(--text-secondary);
 }
 
 .field-input {
   width: 100%;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 9px;
   border: 1px solid var(--border-color);
   background: var(--bg-surface);
   font-size: 13px;
   outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .field-input:focus {
-  border-color: var(--text-muted);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-primary-glow);
+}
+
+.field-input.invalid {
+  border-color: var(--danger-text);
+  box-shadow: 0 0 0 3px var(--danger-bg);
+}
+
+.inline-error {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--danger-text);
 }
 
 .checkbox-field {
