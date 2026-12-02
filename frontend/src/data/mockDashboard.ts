@@ -689,12 +689,60 @@ export const initialProjects: Project[] = [
 ]
 
 export const initialSkills: Skill[] = [
-  { id: 1, category_id: 1, category_name: 'Frontend', name: 'Vue 3 & TypeScript', slug: 'vue-typescript', proficiency: 96, level: 'expert', years_of_experience: 6.0, is_featured: true, is_published: true, sort_order: 1 },
-  { id: 2, category_id: 3, category_name: 'Backend', name: 'Laravel & PHP 8.5', slug: 'laravel-php', proficiency: 94, level: 'expert', years_of_experience: 7.0, is_featured: true, is_published: true, sort_order: 2 },
-  { id: 3, category_id: 2, category_name: 'AI & Backend', name: 'Python & FastAPI', slug: 'python-fastapi', proficiency: 90, level: 'expert', years_of_experience: 4.5, is_featured: true, is_published: true, sort_order: 3 },
-  { id: 4, category_id: 1, category_name: 'Graphics', name: 'WebGL / Three.js / GLSL', slug: 'webgl-glsl', proficiency: 86, level: 'advanced', years_of_experience: 4.0, is_featured: true, is_published: true, sort_order: 4 },
-  { id: 5, category_id: 3, category_name: 'Databases', name: 'MySQL / MariaDB / Redis', slug: 'mysql-redis', proficiency: 91, level: 'expert', years_of_experience: 6.5, is_featured: false, is_published: true, sort_order: 5 },
-  { id: 6, category_id: 3, category_name: 'Infrastructure', name: 'Docker, Cloudflare & CI/CD', slug: 'devops-cloudflare', proficiency: 85, level: 'advanced', years_of_experience: 5.0, is_featured: false, is_published: true, sort_order: 6 },
+  {
+    id: 1,
+    category_id: 1,
+    category_name: 'Frontend',
+    name: 'Vue 3 & TypeScript',
+    slug: 'vue-typescript',
+    proficiency: 96,
+    level: 'expert',
+    years_of_experience: 6.0,
+    is_featured: true,
+    is_published: true,
+    sort_order: 1,
+    image_url: null,
+    certificate_ids: [1],
+    experience_notes: [
+      {
+        id: 901,
+        title: 'SPA Architecture & Strict TypeScript Migration',
+        context: 'Veridian Cloud Systems',
+        period: '2024 – Present',
+        content: 'Led migration of multi-squad fintech analytics dashboards to Vue 3 Composition API and strict TypeScript, cutting UI regressions and improving P95 chart interaction responsiveness.',
+        created_at: '2026-02-12',
+      },
+    ],
+  },
+  {
+    id: 2,
+    category_id: 3,
+    category_name: 'Backend',
+    name: 'Laravel & PHP 8.5',
+    slug: 'laravel-php',
+    proficiency: 94,
+    level: 'expert',
+    years_of_experience: 7.0,
+    is_featured: true,
+    is_published: true,
+    sort_order: 2,
+    image_url: null,
+    certificate_ids: [1],
+    experience_notes: [
+      {
+        id: 902,
+        title: 'Multi-Tenant REST API & Queue Orchestration',
+        context: 'Veridian Cloud Systems',
+        period: '2024 – Present',
+        content: 'Engineered sub-30ms indexed MariaDB endpoints, Sanctum SPA authentication, and Redis-backed search synchronization jobs.',
+        created_at: '2026-01-24',
+      },
+    ],
+  },
+  { id: 3, category_id: 2, category_name: 'AI & Backend', name: 'Python & FastAPI', slug: 'python-fastapi', proficiency: 90, level: 'expert', years_of_experience: 4.5, is_featured: true, is_published: true, sort_order: 3, image_url: null, certificate_ids: [], experience_notes: [] },
+  { id: 4, category_id: 1, category_name: 'Graphics', name: 'WebGL / Three.js / GLSL', slug: 'webgl-glsl', proficiency: 86, level: 'advanced', years_of_experience: 4.0, is_featured: true, is_published: true, sort_order: 4, image_url: null, certificate_ids: [], experience_notes: [] },
+  { id: 5, category_id: 3, category_name: 'Databases', name: 'MySQL / MariaDB / Redis', slug: 'mysql-redis', proficiency: 91, level: 'expert', years_of_experience: 6.5, is_featured: false, is_published: true, sort_order: 5, image_url: null, certificate_ids: [1], experience_notes: [] },
+  { id: 6, category_id: 3, category_name: 'Infrastructure', name: 'Docker, Cloudflare & CI/CD', slug: 'devops-cloudflare', proficiency: 85, level: 'advanced', years_of_experience: 5.0, is_featured: false, is_published: true, sort_order: 6, image_url: null, certificate_ids: [1, 2], experience_notes: [] },
 ]
 
 export const initialExperiences: Experience[] = [

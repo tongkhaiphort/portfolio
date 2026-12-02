@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { useDashboardState } from '@/composables/useDashboardState'
 import AppIcon from '@/components/icons/AppIcon.vue'
 
-const { profile, projects, skills, experiences, contacts, setNav, notify } = useDashboardState()
+const { profile, projects, skills, experiences, setNav, addContactMessage, notify } = useDashboardState()
 
 const senderName = ref('')
 const senderEmail = ref('')
@@ -11,21 +11,18 @@ const senderMessage = ref('')
 
 function submitPublicContact(): void {
   if (!senderName.value.trim() || !senderEmail.value.trim() || !senderMessage.value.trim()) return
-  contacts.value.unshift({
-    id: Date.now(),
+  addContactMessage({
     name: senderName.value.trim(),
     email: senderEmail.value.trim(),
-    company: null,
     subject: 'Portfolio Website Inquiry',
     message: senderMessage.value.trim(),
-    status: 'unread',
     location: 'Web Visitor',
-    received_label: 'Just now',
+    status: 'unread',
   })
   senderName.value = ''
   senderEmail.value = ''
   senderMessage.value = ''
-  notify('Message delivered to Alex Rivera’s inbox')
+  notify(`Message delivered to ${profile.value.full_name}’s inbox`)
 }
 </script>
 

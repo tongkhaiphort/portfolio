@@ -1,21 +1,128 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import { useDashboardState } from '@/composables/useDashboardState'
+import type { ContactMessage, Project, Skill } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
 import ProfileView from '@/components/views/ProfileView.vue'
+import SkillDetailView from '@/components/views/SkillDetailView.vue'
+import CrudEntityModal, {
+  type CrudEntityKind,
+  type CrudModalTarget,
+} from '@/components/modals/CrudEntityModal.vue'
 
 const {
   activeNav,
   projects,
   skills,
+  selectedSkillId,
   experiences,
   educationList,
   certificates,
   contacts,
   settings,
-  createModalMode,
+  updateProject,
+  deleteProject,
+  deleteSkill,
+  uploadSkillImage,
+  deleteExperience,
+  deleteEducation,
+  deleteCertificate,
+  updateContactMessage,
+  deleteContactMessage,
   markContactRead,
   toggleSetting,
 } = useDashboardState()
+
+const modalTarget = ref<CrudModalTarget | null>(null)
+const pendingDeleteKey = ref<string | null>(null)
+const gridSkillFileRef = ref<HTMLInputElement | null>(null)
+const uploadTargetSkillId = ref<number | null>(null)
+
+const selectedSkill = computed(
+  () => skills.value.find((s) => s.id === selectedSkillId.value) ?? null,
+)
+
+function triggerSkillCardUpload(skillId: number): void {
+  uploadTargetSkillId.value = skillId
+  gridSkillFileRef.value?.click()
+}
+
+async function onGridSkillFileChange(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file && uploadTargetSkillId.value !== null) {
+    await uploadSkillImage(uploadTargetSkillId.value, file)
+  }
+  uploadTargetSkillId.value = null
+}
+
+function getSkillCertificateCount(skill: Skill): number {
+  const manual = new Set(skill.certificate_ids ?? [])
+  const keys = skill.name
+    .toLowerCase()
+    .split(/[^a-z0-9+.#]+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 2)
+  return certificates.value.filter((cert) => {
+    if (manual.has(cert.id)) return true
+    const haystack = `${cert.name} ${cert.skills.join(' ')}`.toLowerCase()
+    return keys.some((k) => haystack.includes(k))
+  }).length
+}
+
+// Optional filters for Projects and Messages views
+const projectStatusFilter = ref<'all' | Project['status']>('all')
+const messageStatusFilter = ref<'all' | ContactMessage['status']>('all')
+
+const filteredProjects = computed(() => {
+  if (projectStatusFilter.value === 'all') return projects.value
+  return projects.value.filter((p) => p.status === projectStatusFilter.value)
+})
+
+const filteredContacts = computed(() => {
+  if (messageStatusFilter.value === 'all') return contacts.value
+  return contacts.value.filter((m) => m.status === messageStatusFilter.value)
+})
+
+function openCreate(kind: CrudEntityKind): void {
+  pendingDeleteKey.value = null
+  modalTarget.value = { kind, mode: 'create' }
+}
+
+function openEdit(kind: CrudEntityKind, item: NonNullable<CrudModalTarget['item']>): void {
+  pendingDeleteKey.value = null
+  modalTarget.value = { kind, mode: 'edit', item }
+}
+
+function requestDelete(key: string): void {
+  pendingDeleteKey.value = key
+}
+
+function confirmDelete(kind: CrudEntityKind, id: number): void {
+  pendingDeleteKey.value = null
+  if (kind === 'project') deleteProject(id)
+  else if (kind === 'skill') deleteSkill(id)
+  else if (kind === 'experience') deleteExperience(id)
+  else if (kind === 'education') deleteEducation(id)
+  else if (kind === 'certificate') deleteCertificate(id)
+  else if (kind === 'message') deleteContactMessage(id)
+}
+
+function toggleProjectFeatured(proj: Project): void {
+  updateProject(proj.id, { is_featured: !proj.is_featured })
+}
+
+function cycleMessageStatus(msg: ContactMessage): void {
+  const nextStatus: ContactMessage['status'] =
+    msg.status === 'unread' ? 'read' : msg.status === 'read' ? 'replied' : 'read'
+  updateContactMessage(msg.id, { status: nextStatus })
+}
+
+function formatProjectStatus(status: Project['status']): string {
+  if (status === 'in_progress') return 'In Progress'
+  return status.charAt(0).toUpperCase() + status.slice(1)
+}
 </script>
 
 <template>
@@ -26,105 +133,384 @@ const {
     <template v-if="activeNav === 'projects'">
       <div class="view-head">
         <div>
-          <h1 class="view-title">Projects</h1>
-          <p class="view-sub">Published case studies and engineering showcases.</p>
-        </div>
-        <button type="button" class="btn btn-primary" @click="createModalMode = 'project'">
-          <AppIcon name="plus" :size="14" /> Add Project
-        </button>
-      </div>
-      <div class="cards-grid">
-        <article v-for="proj in projects" :key="proj.id" class="card item-card">
-          <div class="item-top">
-            <span class="pill-badge">{{ proj.version }}</span>
-            <span v-if="proj.is_featured" class="featured-tag">Featured</span>
+          <div class="head-title-row">
+            <h1 class="view-title">Projects</h1>
+            <span class="count-pill">{{ filteredProjects.length }}</span>
           </div>
+          <p class="view-sub">Create, edit, or organize engineering case studies and portfolio launches.</p>
+        </div>
+
+        <div class="head-actions">
+          <div class="filter-pills">
+            <button
+              v-for="tab in ['all', 'completed', 'in_progress', 'planned'] as const"
+              :key="tab"
+              type="button"
+              class="pill-btn"
+              :class="{ active: projectStatusFilter === tab }"
+              @click="projectStatusFilter = tab"
+            >
+              {{ tab === 'in_progress' ? 'In Progress' : tab }}
+            </button>
+          </div>
+          <button type="button" class="btn btn-primary" @click="openCreate('project')">
+            <AppIcon name="plus" :size="14" />
+            <span>Add Project</span>
+          </button>
+        </div>
+      </div>
+
+      <div v-if="filteredProjects.length" class="cards-grid">
+        <article v-for="proj in filteredProjects" :key="proj.id" class="card item-card">
+          <div class="item-top">
+            <div class="badge-group">
+              <span class="pill-badge">{{ proj.version }}</span>
+              <button
+                type="button"
+                class="featured-tag-btn"
+                :class="{ active: proj.is_featured }"
+                :title="proj.is_featured ? 'Unfeature project' : 'Mark as featured'"
+                @click="toggleProjectFeatured(proj)"
+              >
+                {{ proj.is_featured ? 'Featured' : 'Feature' }}
+              </button>
+            </div>
+
+            <div class="crud-actions">
+              <template v-if="pendingDeleteKey === `project-${proj.id}`">
+                <button type="button" class="confirm-del-btn" @click="confirmDelete('project', proj.id)">Delete</button>
+                <button type="button" class="cancel-del-btn" @click="pendingDeleteKey = null">Cancel</button>
+              </template>
+              <template v-else>
+                <button type="button" class="icon-action-btn" title="Edit project" aria-label="Edit project" @click="openEdit('project', proj)">
+                  <AppIcon name="edit" :size="13" />
+                </button>
+                <button type="button" class="icon-action-btn danger" title="Delete project" aria-label="Delete project" @click="requestDelete(`project-${proj.id}`)">
+                  <AppIcon name="trash" :size="13" />
+                </button>
+              </template>
+            </div>
+          </div>
+
           <h3>{{ proj.title }}</h3>
+          <p class="card-subline">{{ proj.client_name || 'Internal' }} · {{ proj.role || 'Engineer' }}</p>
           <p>{{ proj.summary }}</p>
+
           <div class="tag-list">
             <span v-for="tech in proj.tech_stack" :key="tech" class="ticket-code">{{ tech }}</span>
           </div>
+
           <div class="item-foot">
-            <span>{{ proj.views_count.toLocaleString() }} views</span>
-            <span class="pill-badge">{{ proj.status }}</span>
+            <span class="row-meta">{{ proj.views_count.toLocaleString() }} views</span>
+            <div class="foot-right">
+              <a
+                v-if="proj.live_url"
+                :href="proj.live_url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="live-link"
+                title="Open live project"
+              >
+                <AppIcon name="external-link" :size="12" />
+              </a>
+              <span class="pill-badge">{{ formatProjectStatus(proj.status) }}</span>
+            </div>
           </div>
         </article>
+      </div>
+      <div v-else class="card panel empty-panel">
+        <p class="desc-text">No projects match this filter yet.</p>
+        <button type="button" class="btn btn-primary" @click="openCreate('project')">
+          <AppIcon name="plus" :size="14" /> Create First Project
+        </button>
       </div>
     </template>
 
-    <!-- SKILLS -->
+    <!-- SKILLS (DETAIL VIEW OR GRID) -->
     <template v-else-if="activeNav === 'skills'">
-      <div class="view-head">
-        <div>
-          <h1 class="view-title">Skills Matrix</h1>
-          <p class="view-sub">Technical stack proficiency and experience years.</p>
+      <SkillDetailView
+        v-if="selectedSkill"
+        :skill="selectedSkill"
+        @back="selectedSkillId = null"
+        @edit-skill="(s) => openEdit('skill', s)"
+        @create-certificate="(skillId) => { modalTarget = { kind: 'certificate', mode: 'create', linkToSkillId: skillId, prefillTech: selectedSkill?.name } }"
+        @edit-certificate="(c) => openEdit('certificate', c)"
+        @create-experience="(skillId) => { modalTarget = { kind: 'experience', mode: 'create', linkToSkillId: skillId, prefillTech: selectedSkill?.name } }"
+        @edit-experience="(e) => openEdit('experience', e)"
+      />
+
+      <template v-else>
+        <input
+          ref="gridSkillFileRef"
+          type="file"
+          accept="image/*"
+          class="sr-only-input"
+          aria-label="Upload skill image"
+          @change="onGridSkillFileChange"
+        />
+
+        <div class="view-head">
+          <div>
+            <div class="head-title-row">
+              <h1 class="view-title">Skills Matrix</h1>
+              <span class="count-pill">{{ skills.length }}</span>
+            </div>
+            <p class="view-sub">Click any skill to add experience notes &amp; certificates, or upload a skill image.</p>
+          </div>
+
+          <button type="button" class="btn btn-primary" @click="openCreate('skill')">
+            <AppIcon name="plus" :size="14" />
+            <span>Add Skill</span>
+          </button>
         </div>
-      </div>
-      <div class="cards-grid">
-        <article v-for="skill in skills" :key="skill.id" class="card item-card">
-          <div class="item-top">
-            <span class="pill-badge">{{ skill.category_name }}</span>
-            <span class="mono">{{ skill.proficiency }}%</span>
-          </div>
-          <h3>{{ skill.name }}</h3>
-          <div class="progress-bar">
-            <div class="progress-inner" :style="{ width: skill.proficiency + '%' }" />
-          </div>
-          <div class="item-foot">
-            <span>{{ skill.years_of_experience }} yrs experience</span>
-            <span class="pill-badge">{{ skill.level }}</span>
-          </div>
-        </article>
-      </div>
+
+        <div v-if="skills.length" class="cards-grid">
+          <article
+            v-for="skill in skills"
+            :key="skill.id"
+            class="card item-card skill-grid-card"
+            @click="selectedSkillId = skill.id"
+          >
+            <div class="item-top">
+              <div class="badge-group">
+                <span class="pill-badge">{{ skill.category_name }}</span>
+                <span v-if="skill.is_featured" class="featured-tag">Core</span>
+              </div>
+
+              <div class="crud-actions" @click.stop>
+                <template v-if="pendingDeleteKey === `skill-${skill.id}`">
+                  <button type="button" class="confirm-del-btn" @click="confirmDelete('skill', skill.id)">Delete</button>
+                  <button type="button" class="cancel-del-btn" @click="pendingDeleteKey = null">Cancel</button>
+                </template>
+                <template v-else>
+                  <button
+                    type="button"
+                    class="icon-action-btn"
+                    title="Upload skill image"
+                    aria-label="Upload skill image"
+                    @click="triggerSkillCardUpload(skill.id)"
+                  >
+                    <AppIcon name="camera" :size="13" />
+                  </button>
+                  <button type="button" class="icon-action-btn" title="Edit skill" aria-label="Edit skill" @click="openEdit('skill', skill)">
+                    <AppIcon name="edit" :size="13" />
+                  </button>
+                  <button type="button" class="icon-action-btn danger" title="Delete skill" aria-label="Delete skill" @click="requestDelete(`skill-${skill.id}`)">
+                    <AppIcon name="trash" :size="13" />
+                  </button>
+                </template>
+              </div>
+            </div>
+
+            <div class="skill-card-identity">
+              <button
+                type="button"
+                class="skill-thumb-btn"
+                title="Upload image for this skill"
+                @click.stop="triggerSkillCardUpload(skill.id)"
+              >
+                <img v-if="skill.image_url" :src="skill.image_url" :alt="skill.name" class="skill-thumb-img" />
+                <span v-else class="skill-thumb-mono">{{ skill.name.slice(0, 2).toUpperCase() }}</span>
+                <span class="thumb-cam-badge">
+                  <AppIcon name="camera" :size="10" />
+                </span>
+              </button>
+
+              <div class="skill-title-copy">
+                <h3>{{ skill.name }}</h3>
+                <div class="skill-sub-meta">
+                  <span class="mono skill-pct">{{ skill.proficiency }}%</span>
+                  <span>·</span>
+                  <span>{{ skill.years_of_experience }} yrs</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="progress-bar">
+              <div class="progress-inner" :style="{ width: skill.proficiency + '%' }" />
+            </div>
+
+            <div class="item-foot">
+              <span class="detail-meta-links">
+                {{ (skill.experience_notes ?? []).length }} Notes · {{ getSkillCertificateCount(skill) }} Certs
+              </span>
+              <span class="open-detail-cue">
+                <span>Details</span>
+                <AppIcon name="chevron-right" :size="12" />
+              </span>
+            </div>
+          </article>
+        </div>
+        <div v-else class="card panel empty-panel">
+          <p class="desc-text">No skills added yet.</p>
+          <button type="button" class="btn btn-primary" @click="openCreate('skill')">
+            <AppIcon name="plus" :size="14" /> Add Skill
+          </button>
+        </div>
+      </template>
     </template>
 
     <!-- WORK EXPERIENCE -->
     <template v-else-if="activeNav === 'experiences'">
       <div class="view-head">
         <div>
-          <h1 class="view-title">Work Experience</h1>
-          <p class="view-sub">Career roles, leadership scope, and impact highlights.</p>
+          <div class="head-title-row">
+            <h1 class="view-title">Work Experience</h1>
+            <span class="count-pill">{{ experiences.length }}</span>
+          </div>
+          <p class="view-sub">Add, update, or remove career roles, leadership scope, and impact highlights.</p>
         </div>
+
+        <button type="button" class="btn btn-primary" @click="openCreate('experience')">
+          <AppIcon name="plus" :size="14" />
+          <span>Add Experience</span>
+        </button>
       </div>
-      <div class="stack-col">
+
+      <div v-if="experiences.length" class="stack-col">
         <article v-for="exp in experiences" :key="exp.id" class="card panel">
           <div class="item-top">
             <div>
               <h3>{{ exp.position }} · {{ exp.company }}</h3>
-              <p class="row-meta">{{ exp.start_date }} — {{ exp.is_current ? 'Present' : exp.end_date }} · {{ exp.location }}</p>
+              <p class="row-meta">
+                {{ exp.start_date }} — {{ exp.is_current ? 'Present' : exp.end_date || 'N/A' }} · {{ exp.location }}
+              </p>
             </div>
-            <span class="pill-badge">{{ exp.work_mode }}</span>
+
+            <div class="crud-actions">
+              <span class="pill-badge cap">{{ exp.work_mode }}</span>
+              <template v-if="pendingDeleteKey === `exp-${exp.id}`">
+                <button type="button" class="confirm-del-btn" @click="confirmDelete('experience', exp.id)">Delete</button>
+                <button type="button" class="cancel-del-btn" @click="pendingDeleteKey = null">Cancel</button>
+              </template>
+              <template v-else>
+                <button type="button" class="icon-action-btn" title="Edit experience" aria-label="Edit experience" @click="openEdit('experience', exp)">
+                  <AppIcon name="edit" :size="13" />
+                </button>
+                <button type="button" class="icon-action-btn danger" title="Delete experience" aria-label="Delete experience" @click="requestDelete(`exp-${exp.id}`)">
+                  <AppIcon name="trash" :size="13" />
+                </button>
+              </template>
+            </div>
           </div>
-          <p class="desc-text">{{ exp.description }}</p>
-          <ul class="bullet-list">
+
+          <p v-if="exp.description" class="desc-text">{{ exp.description }}</p>
+
+          <ul v-if="exp.highlights.length" class="bullet-list">
             <li v-for="hl in exp.highlights" :key="hl">{{ hl }}</li>
           </ul>
+
+          <div v-if="exp.tech_stack.length" class="tag-list">
+            <span v-for="tech in exp.tech_stack" :key="tech" class="ticket-code">{{ tech }}</span>
+          </div>
         </article>
+      </div>
+      <div v-else class="card panel empty-panel">
+        <p class="desc-text">No work experiences recorded yet.</p>
+        <button type="button" class="btn btn-primary" @click="openCreate('experience')">
+          <AppIcon name="plus" :size="14" /> Add Work Experience
+        </button>
       </div>
     </template>
 
-    <!-- EDUCATION -->
+    <!-- EDUCATION & CERTIFICATES -->
     <template v-else-if="activeNav === 'education'">
       <div class="view-head">
         <div>
-          <h1 class="view-title">Education & Certificates</h1>
-          <p class="view-sub">Academic background and verified cloud/engineering credentials.</p>
+          <h1 class="view-title">Education &amp; Certificates</h1>
+          <p class="view-sub">Manage academic degrees and verified cloud/engineering credentials.</p>
+        </div>
+
+        <div class="head-actions">
+          <button type="button" class="btn" @click="openCreate('certificate')">
+            <AppIcon name="plus" :size="14" />
+            <span>Add Certificate</span>
+          </button>
+          <button type="button" class="btn btn-primary" @click="openCreate('education')">
+            <AppIcon name="plus" :size="14" />
+            <span>Add Education</span>
+          </button>
         </div>
       </div>
+
       <div class="grid-two">
+        <!-- Education Column -->
         <div class="card panel">
-          <h3 class="section-heading">Education</h3>
+          <div class="panel-head">
+            <div class="head-title-row">
+              <h3 class="section-heading">Education</h3>
+              <span class="count-pill">{{ educationList.length }}</span>
+            </div>
+            <button type="button" class="mini-add-btn" @click="openCreate('education')">
+              <AppIcon name="plus" :size="12" /> Add
+            </button>
+          </div>
+
           <div v-for="edu in educationList" :key="edu.id" class="event-box">
-            <strong>{{ edu.degree }} — {{ edu.institution }}</strong>
-            <p>{{ edu.field_of_study }} · {{ edu.grade }}</p>
+            <div class="event-top">
+              <strong>{{ edu.degree }} — {{ edu.institution }}</strong>
+              <div class="crud-actions">
+                <template v-if="pendingDeleteKey === `edu-${edu.id}`">
+                  <button type="button" class="confirm-del-btn" @click="confirmDelete('education', edu.id)">Delete</button>
+                  <button type="button" class="cancel-del-btn" @click="pendingDeleteKey = null">Cancel</button>
+                </template>
+                <template v-else>
+                  <button type="button" class="icon-action-btn" title="Edit education" aria-label="Edit education" @click="openEdit('education', edu)">
+                    <AppIcon name="edit" :size="13" />
+                  </button>
+                  <button type="button" class="icon-action-btn danger" title="Delete education" aria-label="Delete education" @click="requestDelete(`edu-${edu.id}`)">
+                    <AppIcon name="trash" :size="13" />
+                  </button>
+                </template>
+              </div>
+            </div>
+            <p>{{ edu.field_of_study }}{{ edu.grade ? ` · ${edu.grade}` : '' }}</p>
+            <p>{{ edu.start_date }} — {{ edu.is_current ? 'Present' : edu.end_date || 'N/A' }} · {{ edu.location }}</p>
           </div>
+
+          <p v-if="!educationList.length" class="row-meta">No education entries yet.</p>
         </div>
+
+        <!-- Certificates Column -->
         <div class="card panel">
-          <h3 class="section-heading">Certificates</h3>
-          <div v-for="cert in certificates" :key="cert.id" class="event-box">
-            <strong>{{ cert.name }}</strong>
-            <p>{{ cert.issuing_organization }} · <span class="mono">{{ cert.credential_id }}</span></p>
+          <div class="panel-head">
+            <div class="head-title-row">
+              <h3 class="section-heading">Certificates</h3>
+              <span class="count-pill">{{ certificates.length }}</span>
+            </div>
+            <button type="button" class="mini-add-btn" @click="openCreate('certificate')">
+              <AppIcon name="plus" :size="12" /> Add
+            </button>
           </div>
+
+          <div v-for="cert in certificates" :key="cert.id" class="event-box">
+            <div class="event-top">
+              <strong>{{ cert.name }}</strong>
+              <div class="crud-actions">
+                <template v-if="pendingDeleteKey === `cert-${cert.id}`">
+                  <button type="button" class="confirm-del-btn" @click="confirmDelete('certificate', cert.id)">Delete</button>
+                  <button type="button" class="cancel-del-btn" @click="pendingDeleteKey = null">Cancel</button>
+                </template>
+                <template v-else>
+                  <button type="button" class="icon-action-btn" title="Edit certificate" aria-label="Edit certificate" @click="openEdit('certificate', cert)">
+                    <AppIcon name="edit" :size="13" />
+                  </button>
+                  <button type="button" class="icon-action-btn danger" title="Delete certificate" aria-label="Delete certificate" @click="requestDelete(`cert-${cert.id}`)">
+                    <AppIcon name="trash" :size="13" />
+                  </button>
+                </template>
+              </div>
+            </div>
+            <p>
+              {{ cert.issuing_organization }}
+              <template v-if="cert.credential_id"> · <span class="mono">{{ cert.credential_id }}</span></template>
+            </p>
+            <div v-if="cert.skills.length" class="tag-list" style="margin-top: 6px;">
+              <span v-for="s in cert.skills" :key="s" class="ticket-code">{{ s }}</span>
+            </div>
+          </div>
+
+          <p v-if="!certificates.length" class="row-meta">No certificates added yet.</p>
         </div>
       </div>
     </template>
@@ -133,13 +519,37 @@ const {
     <template v-else-if="activeNav === 'messages'">
       <div class="view-head">
         <div>
-          <h1 class="view-title">Inbox Messages</h1>
-          <p class="view-sub">Recruiter & client contact submissions from your portfolio.</p>
+          <div class="head-title-row">
+            <h1 class="view-title">Inbox Messages</h1>
+            <span class="count-pill">{{ filteredContacts.length }}</span>
+          </div>
+          <p class="view-sub">Create notes/inquiries, update status or reply state, and remove messages.</p>
+        </div>
+
+        <div class="head-actions">
+          <div class="filter-pills">
+            <button
+              v-for="tab in ['all', 'unread', 'read', 'replied', 'archived'] as const"
+              :key="tab"
+              type="button"
+              class="pill-btn"
+              :class="{ active: messageStatusFilter === tab }"
+              @click="messageStatusFilter = tab"
+            >
+              {{ tab }}
+            </button>
+          </div>
+
+          <button type="button" class="btn btn-primary" @click="openCreate('message')">
+            <AppIcon name="plus" :size="14" />
+            <span>New Message</span>
+          </button>
         </div>
       </div>
-      <div class="stack-col">
+
+      <div v-if="filteredContacts.length" class="stack-col">
         <article
-          v-for="msg in contacts"
+          v-for="msg in filteredContacts"
           :key="msg.id"
           class="card panel msg-card"
           @click="markContactRead(msg.id)"
@@ -149,13 +559,45 @@ const {
               <h3>{{ msg.name }} <span class="row-meta">({{ msg.company || msg.email }})</span></h3>
               <div class="msg-subject">{{ msg.subject }}</div>
             </div>
-            <span class="pill-badge" :class="{ unread: msg.status === 'unread' }">
-              {{ msg.status }}
-            </span>
+
+            <div class="crud-actions" @click.stop>
+              <button
+                type="button"
+                class="pill-badge status-toggle-btn"
+                :class="{ unread: msg.status === 'unread' }"
+                title="Click to cycle message status"
+                @click="cycleMessageStatus(msg)"
+              >
+                {{ msg.status }}
+              </button>
+
+              <template v-if="pendingDeleteKey === `msg-${msg.id}`">
+                <button type="button" class="confirm-del-btn" @click="confirmDelete('message', msg.id)">Delete</button>
+                <button type="button" class="cancel-del-btn" @click="pendingDeleteKey = null">Cancel</button>
+              </template>
+              <template v-else>
+                <button type="button" class="icon-action-btn" title="Edit message" aria-label="Edit message" @click="openEdit('message', msg)">
+                  <AppIcon name="edit" :size="13" />
+                </button>
+                <button type="button" class="icon-action-btn danger" title="Delete message" aria-label="Delete message" @click="requestDelete(`msg-${msg.id}`)">
+                  <AppIcon name="trash" :size="13" />
+                </button>
+              </template>
+            </div>
           </div>
+
           <p class="desc-text">{{ msg.message }}</p>
-          <div class="row-meta">{{ msg.received_label }} · {{ msg.location }}</div>
+          <div class="item-foot">
+            <span class="row-meta">{{ msg.received_label }} · {{ msg.location || 'Remote' }}</span>
+            <span class="row-meta mono">{{ msg.email }}</span>
+          </div>
         </article>
+      </div>
+      <div v-else class="card panel empty-panel">
+        <p class="desc-text">No messages match this status filter.</p>
+        <button type="button" class="btn btn-primary" @click="openCreate('message')">
+          <AppIcon name="plus" :size="14" /> Log New Message
+        </button>
       </div>
     </template>
 
@@ -186,6 +628,9 @@ const {
       </div>
     </template>
   </div>
+
+  <!-- Shared Create / Edit Modal for Projects through Messages -->
+  <CrudEntityModal :target="modalTarget" @close="modalTarget = null" />
 </template>
 
 <style scoped>
@@ -203,6 +648,28 @@ const {
   flex-wrap: wrap;
 }
 
+.head-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.count-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
 .view-title {
   font-size: 20px;
   font-weight: 700;
@@ -212,12 +679,12 @@ const {
 .view-sub {
   font-size: 12.5px;
   color: var(--text-muted);
+  margin-top: 2px;
 }
 
-.goals-row,
 .cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 14px;
 }
 
@@ -233,7 +700,6 @@ const {
   gap: 12px;
 }
 
-.goal-card,
 .item-card,
 .panel {
   padding: 16px 18px;
@@ -242,30 +708,57 @@ const {
   gap: 10px;
 }
 
-.goal-top,
+.empty-panel {
+  align-items: center;
+  text-align: center;
+  padding: 28px;
+}
+
 .item-top,
 .panel-head,
-.item-foot {
+.item-foot,
+.event-top,
+.skill-title-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.goal-pct {
-  font-weight: 600;
+.badge-group,
+.crud-actions,
+.foot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.goal-card p,
+.card-subline {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: -4px;
+}
+
 .item-card p,
 .desc-text {
   font-size: 12.5px;
   color: var(--text-secondary);
 }
 
+.skill-pct {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--accent-text);
+}
+
+.cap {
+  text-transform: capitalize;
+}
+
 .progress-bar {
   width: 100%;
-  height: 5px;
+  height: 6px;
   border-radius: 999px;
   background: var(--bg-surface-subtle);
   overflow: hidden;
@@ -274,18 +767,20 @@ const {
 .progress-inner {
   height: 100%;
   background: linear-gradient(90deg, var(--accent-primary-hover) 0%, var(--accent-primary-top) 100%);
+  transition: width 220ms var(--ease-out);
 }
 
 .filter-pills {
   display: flex;
   gap: 5px;
+  flex-wrap: wrap;
 }
 
 .pill-btn {
   border: 1px solid var(--border-color);
   background: linear-gradient(180deg, var(--btn-bg-top) 0%, var(--btn-bg-bottom) 100%);
   border-radius: 7px;
-  padding: 4px 11px;
+  padding: 5px 11px;
   font-size: 11.5px;
   font-weight: 600;
   text-transform: capitalize;
@@ -317,6 +812,100 @@ const {
     0 4px 10px var(--accent-primary-glow);
 }
 
+.icon-action-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-subtle);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 130ms ease, border-color 130ms ease, background-color 130ms ease, transform 90ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .icon-action-btn:hover {
+    color: var(--accent-text);
+    border-color: var(--accent-soft-border);
+    background: var(--accent-soft);
+  }
+
+  .icon-action-btn.danger:hover {
+    color: var(--danger-text);
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+  }
+}
+
+.icon-action-btn:active {
+  transform: scale(0.93);
+}
+
+.confirm-del-btn,
+.cancel-del-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.confirm-del-btn {
+  border: 1px solid var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.cancel-del-btn {
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+
+.mini-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--accent-soft-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.live-link {
+  color: var(--accent-text);
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+}
+
+.featured-tag-btn {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-subtle);
+  color: var(--text-muted);
+}
+
+.featured-tag-btn.active,
+.featured-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  color: var(--success-text);
+}
+
 .list-rows {
   display: flex;
   flex-direction: column;
@@ -334,24 +923,6 @@ const {
   border-bottom: none;
 }
 
-.check-box {
-  width: 17px;
-  height: 17px;
-  border-radius: 5px;
-  border: 1.5px solid #cbd5e1;
-  background: var(--bg-surface);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.check-box.checked {
-  background: var(--accent-primary);
-  border-color: var(--accent-primary-lip);
-}
-
 .row-main {
   flex: 1;
   min-width: 0;
@@ -360,15 +931,6 @@ const {
 .row-title {
   font-size: 13px;
   font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.row-title.strike {
-  text-decoration: line-through;
-  color: var(--text-subtle);
 }
 
 .row-meta {
@@ -382,61 +944,23 @@ const {
 }
 
 .event-box {
-  padding: 10px 12px;
-  border-radius: 8px;
+  padding: 11px 12px;
+  border-radius: 9px;
   background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
   font-size: 12.5px;
 }
 
 .event-box p {
   font-size: 11.5px;
   color: var(--text-muted);
-  margin-top: 2px;
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.full-span {
-  grid-column: 1 / -1;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.field-label {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.field-input {
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border-color);
-  background: var(--bg-surface);
-  font-size: 13px;
+  margin-top: 3px;
 }
 
 .tag-list {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-}
-
-.featured-tag {
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--success-bg);
-  color: var(--success-text);
 }
 
 .bullet-list {
@@ -459,15 +983,134 @@ const {
   margin-top: 2px;
 }
 
+.status-toggle-btn {
+  border: 1px solid var(--border-color);
+  text-transform: capitalize;
+  cursor: pointer;
+}
+
 .pill-badge.unread {
   background: var(--danger-bg);
+  border-color: var(--danger-border);
   color: var(--danger-text);
 }
 
 @media (max-width: 760px) {
-  .grid-two,
-  .form-grid {
+  .grid-two {
     grid-template-columns: 1fr;
   }
+}
+
+.sr-only-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.skill-grid-card {
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out), border-color 140ms ease, box-shadow 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .skill-grid-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-soft-border);
+  }
+}
+
+.skill-card-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.skill-thumb-btn {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-subtle);
+  padding: 0;
+  overflow: visible;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.skill-thumb-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 11px;
+  object-fit: cover;
+  display: block;
+}
+
+.skill-thumb-mono {
+  width: 100%;
+  height: 100%;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #214e8a 0%, #0ea5e9 100%);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.thumb-cam-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  color: var(--accent-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.14);
+}
+
+.skill-title-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.skill-title-copy h3 {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.skill-sub-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.detail-meta-links {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.open-detail-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-text);
 }
 </style>

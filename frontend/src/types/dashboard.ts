@@ -126,6 +126,15 @@ export interface Project {
   sort_order: number
 }
 
+export interface SkillExperienceNote {
+  id: number
+  title: string
+  context: string
+  period: string
+  content: string
+  created_at: string
+}
+
 export interface Skill {
   id: number
   category_id: number | null
@@ -138,6 +147,10 @@ export interface Skill {
   is_featured: boolean
   is_published: boolean
   sort_order: number
+  image_url?: string | null
+  experience_notes?: SkillExperienceNote[]
+  certificate_ids?: number[]
+  experience_ids?: number[]
 }
 
 export interface Experience {
@@ -179,6 +192,7 @@ export interface Certificate {
   does_not_expire: boolean
   skills: string[]
   is_published: boolean
+  image_url?: string | null
 }
 
 export interface ContactMessage {

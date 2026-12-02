@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 import {
   initialActivityLogs,
   initialCategories,
@@ -17,10 +17,17 @@ import {
 } from '@/data/mockDashboard'
 import type {
   ActivityRange,
+  Certificate,
+  ContactMessage,
+  Education,
+  Experience,
   HeatmapSlot,
   NavSectionId,
   Profile,
+  Project,
   QueueFilter,
+  Skill,
+  SkillExperienceNote,
   Task,
   TaskPriority,
   TaskStatus,
@@ -40,28 +47,43 @@ const activityRange = ref<ActivityRange>('weekly')
 const todoViewMode = ref<TodoViewMode>('kanban')
 const todoGroupBy = ref<TodoGroupBy>('status')
 const selectedTaskId = ref<number | null>(301)
+const selectedSkillId = ref<number | null>(null)
 const activeCalendarDate = ref<string>(WORKSPACE_TODAY_ISO)
 const workActivityOverrides = ref<Record<string, HeatmapSlot['level']>>({})
 
-const PROFILE_STORAGE_KEY = 'novaportfolio.profile.v1'
+const STORAGE_KEYS = {
+  profile: 'novaportfolio.profile.v1',
+  projects: 'novaportfolio.projects.v1',
+  skills: 'novaportfolio.skills.v1',
+  experiences: 'novaportfolio.experiences.v1',
+  education: 'novaportfolio.education.v1',
+  certificates: 'novaportfolio.certificates.v1',
+  contacts: 'novaportfolio.contacts.v1',
+} as const
 
-function loadPersistedProfile(): Profile {
-  const base = structuredClone(initialProfile)
+function loadPersistedData<T>(key: string, fallback: T): T {
+  const base = structuredClone(fallback)
   if (typeof window === 'undefined' || !window.localStorage) return base
   try {
-    const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY)
+    const raw = window.localStorage.getItem(key)
     if (!raw) return base
-    const parsed = JSON.parse(raw) as Partial<Profile>
-    return { ...base, ...parsed }
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(base)) {
+      return Array.isArray(parsed) ? (parsed as T) : base
+    }
+    if (typeof base === 'object' && base !== null && typeof parsed === 'object' && parsed !== null) {
+      return { ...base, ...parsed }
+    }
+    return base
   } catch {
     return base
   }
 }
 
-function persistProfileState(next: Profile): void {
+function persistData(key: string, data: unknown): void {
   if (typeof window === 'undefined' || !window.localStorage) return
   try {
-    window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next))
+    window.localStorage.setItem(key, JSON.stringify(data))
   } catch {
     // Ignore storage quota errors cleanly in memory-only mode
   }
@@ -74,7 +96,12 @@ function deriveInitials(fullName: string): string {
   return `${parts[0]!.charAt(0)}${parts[parts.length - 1]!.charAt(0)}`.toUpperCase()
 }
 
-async function encodeAvatarDataUrl(file: File): Promise<string> {
+async function encodeImageFile(
+  file: File,
+  options: { cropSquare?: boolean; maxSize?: number } = {},
+): Promise<string> {
+  const { cropSquare = true, maxSize = 640 } = options
+
   if (file.type === 'image/svg+xml' || (file.type === 'image/gif' && file.size <= 350_000)) {
     return await new Promise<string>((resolve, reject) => {
       const reader = new FileReader()
@@ -93,35 +120,55 @@ async function encodeAvatarDataUrl(file: File): Promise<string> {
       el.src = objectUrl
     })
 
-    const targetSize = 480
+    const naturalW = img.naturalWidth || img.width || maxSize
+    const naturalH = img.naturalHeight || img.height || maxSize
     const canvas = document.createElement('canvas')
-    canvas.width = targetSize
-    canvas.height = targetSize
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('Canvas unavailable')
 
-    // Center-crop square so portrait & avatar circles remain crisp without exceeding storage limits
-    const minSide = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height)
-    const sx = ((img.naturalWidth || img.width) - minSide) / 2
-    const sy = ((img.naturalHeight || img.height) - minSide) / 2
-    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, targetSize, targetSize)
+    if (cropSquare) {
+      canvas.width = maxSize
+      canvas.height = maxSize
+      const minSide = Math.min(naturalW, naturalH)
+      const sx = (naturalW - minSide) / 2
+      const sy = (naturalH - minSide) / 2
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, maxSize, maxSize)
+    } else {
+      const scale = Math.min(1, maxSize / Math.max(naturalW, naturalH))
+      canvas.width = Math.max(1, Math.round(naturalW * scale))
+      canvas.height = Math.max(1, Math.round(naturalH * scale))
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    }
 
-    return canvas.toDataURL('image/jpeg', 0.88)
+    const mime = file.type === 'image/png' || file.type === 'image/webp' ? 'image/png' : 'image/jpeg'
+    return canvas.toDataURL(mime, 0.9)
   } finally {
     URL.revokeObjectURL(objectUrl)
   }
 }
 
-const profile = ref(loadPersistedProfile())
+const profile = ref(loadPersistedData(STORAGE_KEYS.profile, initialProfile))
 const categories = ref(structuredClone(initialCategories))
 const goals = ref(structuredClone(initialGoals))
 const tasks = ref(structuredClone(initialTasks))
-const projects = ref(structuredClone(initialProjects))
-const skills = ref(structuredClone(initialSkills))
-const experiences = ref(structuredClone(initialExperiences))
-const educationList = ref(structuredClone(initialEducation))
-const certificates = ref(structuredClone(initialCertificates))
-const contacts = ref(structuredClone(initialContacts))
+const projects = ref(loadPersistedData(STORAGE_KEYS.projects, initialProjects))
+const skills = ref<Skill[]>(
+  loadPersistedData(STORAGE_KEYS.skills, initialSkills).map((s, idx) => ({
+    ...s,
+    image_url: s.image_url ?? null,
+    experience_notes: Array.isArray(s.experience_notes)
+      ? s.experience_notes
+      : initialSkills[idx]?.experience_notes ?? [],
+    certificate_ids: Array.isArray(s.certificate_ids)
+      ? s.certificate_ids
+      : initialSkills[idx]?.certificate_ids ?? [],
+    experience_ids: Array.isArray(s.experience_ids) ? s.experience_ids : [],
+  })),
+)
+const experiences = ref(loadPersistedData(STORAGE_KEYS.experiences, initialExperiences))
+const educationList = ref(loadPersistedData(STORAGE_KEYS.education, initialEducation))
+const certificates = ref(loadPersistedData(STORAGE_KEYS.certificates, initialCertificates))
+const contacts = ref(loadPersistedData(STORAGE_KEYS.contacts, initialContacts))
 const activityLogs = ref(structuredClone(initialActivityLogs))
 const settings = ref(structuredClone(initialSettings))
 const heatmapSlots = ref(structuredClone(initialHeatmapSlots))
@@ -297,6 +344,7 @@ export function useDashboardState() {
   function setNav(section: NavSectionId): void {
     activeNav.value = section
     mobileMenuOpen.value = false
+    selectedSkillId.value = null
   }
 
   function toggleTheme(): void {
@@ -541,11 +589,53 @@ export function useDashboardState() {
     notify(`Added ${newTask.code}`)
   }
 
+  function slugify(value: string): string {
+    return (
+      value
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || `item-${Date.now()}`
+    )
+  }
+
+  function updateListItem<T extends { id: number }>(
+    list: Ref<T[]>,
+    storageKey: string,
+    id: number,
+    patch: Partial<T>,
+    toastText?: string,
+  ): void {
+    const index = list.value.findIndex((item) => item.id === id)
+    if (index === -1) return
+    const nextItem = { ...list.value[index]!, ...patch, id }
+    list.value.splice(index, 1, nextItem)
+    persistData(storageKey, list.value)
+    if (toastText) notify(toastText)
+  }
+
+  function deleteListItem<T extends { id: number }>(
+    list: Ref<T[]>,
+    storageKey: string,
+    id: number,
+    toastText: string,
+  ): void {
+    if (!list.value.some((item) => item.id === id)) return
+    list.value = list.value.filter((item) => item.id !== id)
+    persistData(storageKey, list.value)
+    notify(toastText)
+  }
+
   function addProject(payload: {
     title: string
     summary: string
+    description?: string
     tech_stack: string[]
-    live_url?: string
+    live_url?: string | null
+    repository_url?: string | null
+    client_name?: string | null
+    role?: string | null
+    status?: Project['status']
+    version?: string
     is_featured?: boolean
   }): void {
     const trimmed = payload.title.trim()
@@ -557,31 +647,28 @@ export function useDashboardState() {
       })
     }
 
-    const slug = trimmed
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-
+    const summary = payload.summary.trim() || 'Newly added portfolio showcase project.'
     projects.value.unshift({
       id: Date.now(),
       category_id: 1,
       goal_id: 2,
       title: trimmed,
-      slug,
-      summary: payload.summary.trim() || 'Newly added portfolio showcase project.',
-      description: payload.summary.trim() || 'Newly added portfolio showcase project.',
+      slug: slugify(trimmed),
+      summary,
+      description: payload.description?.trim() || summary,
       tech_stack: payload.tech_stack.length ? payload.tech_stack : ['Vue 3', 'Laravel'],
       live_url: payload.live_url?.trim() || null,
-      repository_url: null,
-      client_name: 'Personal',
-      role: 'Lead Engineer',
-      status: 'completed',
-      version: 'Published v1.0',
+      repository_url: payload.repository_url?.trim() || null,
+      client_name: payload.client_name?.trim() || 'Personal',
+      role: payload.role?.trim() || 'Lead Engineer',
+      status: payload.status ?? 'completed',
+      version: payload.version?.trim() || 'v1.0',
       views_count: 1,
       is_featured: Boolean(payload.is_featured),
       is_published: true,
       sort_order: 0,
     })
+    persistData(STORAGE_KEYS.projects, projects.value)
 
     activityLogs.value.unshift({
       id: Date.now() + 1,
@@ -591,13 +678,370 @@ export function useDashboardState() {
       subtitle: 'Just now',
       created_label: 'Just now',
     })
-    notify(`Project "${trimmed}" added`)
+    notify(`Project "${trimmed}" created`)
+  }
+
+  function updateProject(id: number, patch: Partial<Project>): void {
+    const nextPatch = { ...patch }
+    if (typeof patch.title === 'string' && patch.title.trim()) {
+      nextPatch.title = patch.title.trim()
+      nextPatch.slug = slugify(nextPatch.title)
+    }
+    updateListItem(projects, STORAGE_KEYS.projects, id, nextPatch, 'Project updated')
+  }
+
+  function deleteProject(id: number): void {
+    const target = projects.value.find((p) => p.id === id)
+    deleteListItem(projects, STORAGE_KEYS.projects, id, target ? `Deleted "${target.title}"` : 'Project deleted')
+  }
+
+  async function encodeUploadedImage(
+    file: File,
+    options: { cropSquare?: boolean; maxSize?: number } = {},
+  ): Promise<string | null> {
+    if (!file.type.startsWith('image/')) {
+      notify('Please choose an image file (PNG, JPG, WebP, GIF, SVG)')
+      return null
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      notify('Image must be 10MB or smaller')
+      return null
+    }
+    try {
+      const dataUrl = await encodeImageFile(file, options)
+      return dataUrl || null
+    } catch {
+      notify('Could not process image file')
+      return null
+    }
+  }
+
+  function addSkill(payload: {
+    name: string
+    category_name: string
+    proficiency: number
+    level: Skill['level']
+    years_of_experience: number
+    is_featured?: boolean
+    image_url?: string | null
+    experience_notes?: SkillExperienceNote[]
+    certificate_ids?: number[]
+    experience_ids?: number[]
+  }): void {
+    const name = payload.name.trim()
+    if (!name) return
+    skills.value.unshift({
+      id: Date.now(),
+      category_id: 1,
+      category_name: payload.category_name.trim() || 'General',
+      name,
+      slug: slugify(name),
+      proficiency: Math.min(100, Math.max(1, Math.round(payload.proficiency))),
+      level: payload.level,
+      years_of_experience: Math.max(0, Number(payload.years_of_experience) || 1),
+      is_featured: Boolean(payload.is_featured),
+      is_published: true,
+      sort_order: 0,
+      image_url: payload.image_url?.trim() || null,
+      experience_notes: payload.experience_notes ?? [],
+      certificate_ids: payload.certificate_ids ?? [],
+      experience_ids: payload.experience_ids ?? [],
+    })
+    persistData(STORAGE_KEYS.skills, skills.value)
+    notify(`Skill "${name}" added`)
+  }
+
+  function updateSkill(id: number, patch: Partial<Skill>): void {
+    const nextPatch = { ...patch }
+    if (typeof patch.name === 'string' && patch.name.trim()) {
+      nextPatch.name = patch.name.trim()
+      nextPatch.slug = slugify(nextPatch.name)
+    }
+    updateListItem(skills, STORAGE_KEYS.skills, id, nextPatch, 'Skill updated')
+  }
+
+  function deleteSkill(id: number): void {
+    const target = skills.value.find((s) => s.id === id)
+    deleteListItem(skills, STORAGE_KEYS.skills, id, target ? `Deleted "${target.name}"` : 'Skill deleted')
+    if (selectedSkillId.value === id) {
+      selectedSkillId.value = null
+    }
+  }
+
+  async function uploadSkillImage(skillId: number, file: File): Promise<boolean> {
+    const dataUrl = await encodeUploadedImage(file, { cropSquare: false, maxSize: 720 })
+    if (!dataUrl) return false
+    updateListItem(skills, STORAGE_KEYS.skills, skillId, { image_url: dataUrl }, 'Skill image uploaded')
+    return true
+  }
+
+  function addSkillNote(
+    skillId: number,
+    payload: { title: string; context: string; period: string; content: string },
+  ): void {
+    const skill = skills.value.find((s) => s.id === skillId)
+    if (!skill) return
+    const nextNote: SkillExperienceNote = {
+      id: Date.now(),
+      title: payload.title.trim() || 'Experience Milestone',
+      context: payload.context.trim() || 'Production Project',
+      period: payload.period.trim() || 'Current',
+      content: payload.content.trim(),
+      created_at: new Date().toISOString().slice(0, 10),
+    }
+    const existing = skill.experience_notes ?? []
+    updateListItem(
+      skills,
+      STORAGE_KEYS.skills,
+      skillId,
+      { experience_notes: [nextNote, ...existing] },
+      'Experience note added',
+    )
+  }
+
+  function updateSkillNote(
+    skillId: number,
+    noteId: number,
+    patch: Partial<SkillExperienceNote>,
+  ): void {
+    const skill = skills.value.find((s) => s.id === skillId)
+    if (!skill) return
+    const nextNotes = (skill.experience_notes ?? []).map((n) =>
+      n.id === noteId ? { ...n, ...patch, id: noteId } : n,
+    )
+    updateListItem(
+      skills,
+      STORAGE_KEYS.skills,
+      skillId,
+      { experience_notes: nextNotes },
+      'Experience note updated',
+    )
+  }
+
+  function deleteSkillNote(skillId: number, noteId: number): void {
+    const skill = skills.value.find((s) => s.id === skillId)
+    if (!skill) return
+    const nextNotes = (skill.experience_notes ?? []).filter((n) => n.id !== noteId)
+    updateListItem(
+      skills,
+      STORAGE_KEYS.skills,
+      skillId,
+      { experience_notes: nextNotes },
+      'Experience note deleted',
+    )
+  }
+
+  function toggleSkillRelationId(
+    skillId: number,
+    field: 'certificate_ids' | 'experience_ids',
+    targetId: number,
+    noun: string,
+  ): void {
+    const skill = skills.value.find((s) => s.id === skillId)
+    if (!skill) return
+    const current = skill[field] ?? []
+    const isLinked = current.includes(targetId)
+    const nextIds = isLinked ? current.filter((id) => id !== targetId) : [...current, targetId]
+    updateListItem(
+      skills,
+      STORAGE_KEYS.skills,
+      skillId,
+      { [field]: nextIds },
+      isLinked ? `${noun} unlinked from skill` : `${noun} linked to skill`,
+    )
+  }
+
+  function attachSkillRelationId(
+    skillId: number,
+    field: 'certificate_ids' | 'experience_ids',
+    targetId: number,
+  ): void {
+    const skill = skills.value.find((s) => s.id === skillId)
+    if (!skill) return
+    const current = skill[field] ?? []
+    if (current.includes(targetId)) return
+    updateListItem(skills, STORAGE_KEYS.skills, skillId, { [field]: [...current, targetId] })
+  }
+
+  function toggleSkillCertificate(skillId: number, certId: number): void {
+    toggleSkillRelationId(skillId, 'certificate_ids', certId, 'Certificate')
+  }
+
+  function toggleSkillExperience(skillId: number, expId: number): void {
+    toggleSkillRelationId(skillId, 'experience_ids', expId, 'Experience')
+  }
+
+  function addExperience(payload: {
+    company: string
+    position: string
+    employment_type: string
+    location: string
+    work_mode: Experience['work_mode']
+    start_date: string
+    end_date: string | null
+    is_current: boolean
+    description: string
+    highlights: string[]
+    tech_stack: string[]
+    link_to_skill_id?: number | null
+  }): void {
+    const position = payload.position.trim()
+    const company = payload.company.trim()
+    if (!position || !company) return
+    const expId = Date.now()
+    experiences.value.unshift({
+      id: expId,
+      company,
+      position,
+      employment_type: payload.employment_type.trim() || 'Full-Time',
+      location: payload.location.trim() || 'Remote',
+      work_mode: payload.work_mode,
+      start_date: payload.start_date || '2024-01-01',
+      end_date: payload.is_current ? null : payload.end_date || null,
+      is_current: payload.is_current,
+      description: payload.description.trim(),
+      highlights: payload.highlights.filter(Boolean),
+      tech_stack: payload.tech_stack.filter(Boolean),
+      is_published: true,
+    })
+    persistData(STORAGE_KEYS.experiences, experiences.value)
+    if (payload.link_to_skill_id) {
+      attachSkillRelationId(payload.link_to_skill_id, 'experience_ids', expId)
+    }
+    notify(`Added experience at ${company}`)
+  }
+
+  function updateExperience(id: number, patch: Partial<Experience>): void {
+    updateListItem(experiences, STORAGE_KEYS.experiences, id, patch, 'Experience updated')
+  }
+
+  function deleteExperience(id: number): void {
+    const target = experiences.value.find((e) => e.id === id)
+    deleteListItem(experiences, STORAGE_KEYS.experiences, id, target ? `Deleted ${target.company} role` : 'Experience deleted')
+  }
+
+  function addEducation(payload: {
+    institution: string
+    degree: string
+    field_of_study: string
+    location: string
+    grade: string | null
+    start_date: string
+    end_date: string | null
+    is_current: boolean
+    activities: string[]
+  }): void {
+    const institution = payload.institution.trim()
+    const degree = payload.degree.trim()
+    if (!institution || !degree) return
+    educationList.value.unshift({
+      id: Date.now(),
+      institution,
+      degree,
+      field_of_study: payload.field_of_study.trim() || 'Computer Science',
+      location: payload.location.trim() || 'Remote',
+      grade: payload.grade?.trim() || null,
+      start_date: payload.start_date || '2020-09-01',
+      end_date: payload.is_current ? null : payload.end_date || null,
+      is_current: payload.is_current,
+      activities: payload.activities.filter(Boolean),
+      is_published: true,
+    })
+    persistData(STORAGE_KEYS.education, educationList.value)
+    notify(`Added ${degree}`)
+  }
+
+  function updateEducation(id: number, patch: Partial<Education>): void {
+    updateListItem(educationList, STORAGE_KEYS.education, id, patch, 'Education updated')
+  }
+
+  function deleteEducation(id: number): void {
+    const target = educationList.value.find((e) => e.id === id)
+    deleteListItem(educationList, STORAGE_KEYS.education, id, target ? `Deleted "${target.degree}"` : 'Education deleted')
+  }
+
+  function addCertificate(payload: {
+    name: string
+    issuing_organization: string
+    credential_id: string | null
+    issue_date: string
+    does_not_expire: boolean
+    skills: string[]
+    image_url?: string | null
+    link_to_skill_id?: number | null
+  }): void {
+    const name = payload.name.trim()
+    if (!name) return
+    const certId = Date.now()
+    certificates.value.unshift({
+      id: certId,
+      name,
+      issuing_organization: payload.issuing_organization.trim() || 'Verified Issuer',
+      credential_id: payload.credential_id?.trim() || null,
+      issue_date: payload.issue_date || '2025-01-01',
+      does_not_expire: payload.does_not_expire,
+      skills: payload.skills.filter(Boolean),
+      is_published: true,
+      image_url: payload.image_url?.trim() || null,
+    })
+    persistData(STORAGE_KEYS.certificates, certificates.value)
+    if (payload.link_to_skill_id) {
+      attachSkillRelationId(payload.link_to_skill_id, 'certificate_ids', certId)
+    }
+    notify(`Added certificate "${name}"`)
+  }
+
+  function updateCertificate(id: number, patch: Partial<Certificate>): void {
+    updateListItem(certificates, STORAGE_KEYS.certificates, id, patch, 'Certificate updated')
+  }
+
+  function deleteCertificate(id: number): void {
+    const target = certificates.value.find((c) => c.id === id)
+    deleteListItem(certificates, STORAGE_KEYS.certificates, id, target ? `Deleted "${target.name}"` : 'Certificate deleted')
+  }
+
+  function addContactMessage(payload: {
+    name: string
+    email: string
+    company?: string | null
+    subject: string
+    message: string
+    location?: string | null
+    status?: ContactMessage['status']
+  }): void {
+    const name = payload.name.trim()
+    const email = payload.email.trim()
+    const subject = payload.subject.trim()
+    if (!name || !email || !subject) return
+    contacts.value.unshift({
+      id: Date.now(),
+      name,
+      email,
+      company: payload.company?.trim() || null,
+      subject,
+      message: payload.message.trim() || 'New portfolio message entry.',
+      status: payload.status ?? 'unread',
+      location: payload.location?.trim() || 'Remote',
+      received_label: 'Just now',
+    })
+    persistData(STORAGE_KEYS.contacts, contacts.value)
+    notify(`Added message from ${name}`)
+  }
+
+  function updateContactMessage(id: number, patch: Partial<ContactMessage>): void {
+    updateListItem(contacts, STORAGE_KEYS.contacts, id, patch, 'Message updated')
+  }
+
+  function deleteContactMessage(id: number): void {
+    const target = contacts.value.find((c) => c.id === id)
+    deleteListItem(contacts, STORAGE_KEYS.contacts, id, target ? `Deleted message from ${target.name}` : 'Message deleted')
   }
 
   function markContactRead(id: number): void {
     const item = contacts.value.find((c) => c.id === id)
     if (item && item.status === 'unread') {
       item.status = 'read'
+      persistData(STORAGE_KEYS.contacts, contacts.value)
     }
   }
 
@@ -623,36 +1067,23 @@ export function useDashboardState() {
       initials: patch.initials ?? deriveInitials(nextName),
     }
     profile.value = updated
-    persistProfileState(updated)
+    persistData(STORAGE_KEYS.profile, updated)
     if (message) notify(message)
   }
 
   async function uploadProfileAvatar(file: File): Promise<boolean> {
-    if (!file.type.startsWith('image/')) {
-      notify('Please choose an image file (PNG, JPG, WebP, GIF, SVG)')
-      return false
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      notify('Image must be 10MB or smaller')
-      return false
-    }
-    try {
-      const dataUrl = await encodeAvatarDataUrl(file)
-      if (!dataUrl) return false
-      updateProfile({ avatar_url: dataUrl }, 'Profile photo updated')
-      activityLogs.value.unshift({
-        id: Date.now(),
-        log_name: 'profile',
-        action: 'created',
-        title: 'Updated profile portrait photo',
-        subtitle: profile.value.full_name,
-        created_label: 'Just now',
-      })
-      return true
-    } catch {
-      notify('Could not process image file')
-      return false
-    }
+    const dataUrl = await encodeUploadedImage(file, { cropSquare: true, maxSize: 640 })
+    if (!dataUrl) return false
+    updateProfile({ avatar_url: dataUrl }, 'Profile photo updated')
+    activityLogs.value.unshift({
+      id: Date.now(),
+      log_name: 'profile',
+      action: 'created',
+      title: 'Updated profile portrait photo',
+      subtitle: profile.value.full_name,
+      created_label: 'Just now',
+    })
+    return true
   }
 
   function removeProfileAvatar(): void {
@@ -672,6 +1103,7 @@ export function useDashboardState() {
     todoGroupBy,
     selectedTaskId,
     selectedTask,
+    selectedSkillId,
     activeCalendarDate,
     workActivityOverrides,
     profile,
@@ -725,6 +1157,30 @@ export function useDashboardState() {
     canUndoTaskClear,
     addTask,
     addProject,
+    updateProject,
+    deleteProject,
+    addSkill,
+    updateSkill,
+    deleteSkill,
+    encodeUploadedImage,
+    uploadSkillImage,
+    addSkillNote,
+    updateSkillNote,
+    deleteSkillNote,
+    toggleSkillCertificate,
+    toggleSkillExperience,
+    addExperience,
+    updateExperience,
+    deleteExperience,
+    addEducation,
+    updateEducation,
+    deleteEducation,
+    addCertificate,
+    updateCertificate,
+    deleteCertificate,
+    addContactMessage,
+    updateContactMessage,
+    deleteContactMessage,
     markContactRead,
     toggleSetting,
     focusUrgentBlockers,
