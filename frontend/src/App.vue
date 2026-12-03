@@ -22,7 +22,9 @@ function shareSnapshot(): void {
 </script>
 
 <template>
-  <div class="app-shell">
+  <PublicPortfolioView v-if="activeNav === 'public-portfolio'" />
+
+  <div v-else class="app-shell">
     <AppSidebar />
 
     <div class="app-main">
@@ -93,28 +95,27 @@ function shareSnapshot(): void {
 
         <TodoView v-else-if="activeNav === 'todos'" />
         <CalendarView v-else-if="activeNav === 'calendar'" />
-        <PublicPortfolioView v-else-if="activeNav === 'public-portfolio'" />
         <WorkspaceViews v-else />
       </main>
     </div>
 
     <QuickCreateModal />
-
-    <Transition name="toast-fade">
-      <div
-        v-if="toastMessage"
-        class="toast-banner"
-        role="status"
-        title="Click to dismiss"
-        @mouseenter="pauseToast"
-        @mouseleave="resumeToast"
-        @click="dismissToast"
-      >
-        <span class="toast-dot" />
-        <span>{{ toastMessage }}</span>
-      </div>
-    </Transition>
   </div>
+
+  <Transition name="toast-fade">
+    <div
+      v-if="toastMessage"
+      class="toast-banner"
+      role="status"
+      title="Click to dismiss"
+      @mouseenter="pauseToast"
+      @mouseleave="resumeToast"
+      @click="dismissToast"
+    >
+      <span class="toast-dot" />
+      <span>{{ toastMessage }}</span>
+    </div>
+  </Transition>
 </template>
 
 <style scoped>
@@ -152,19 +153,19 @@ function shareSnapshot(): void {
 }
 
 .sky-hero {
-  background: linear-gradient(125deg, #214e8a 0%, #2d74c8 48%, #5ab8f5 100%);
-  border: 1px solid rgba(186, 230, 253, 0.45);
+  background: linear-gradient(125deg, #03045e 0%, #0277b6 52%, #48cbe4 100%);
+  border: 1px solid rgba(203, 240, 248, 0.35);
   border-radius: 16px;
   padding: 18px 22px;
   color: #ffffff;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    0 12px 28px -10px rgba(21, 58, 108, 0.38);
+    0 12px 28px -10px rgba(3, 20, 33, 0.42);
 }
 
 :root[data-theme='dark'] .sky-hero {
-  background: linear-gradient(125deg, #0d2749 0%, #154078 52%, #1d5aa3 100%);
-  border-color: rgba(56, 189, 248, 0.32);
+  background: linear-gradient(125deg, #03045e 0%, #063e65 56%, #0277b6 100%);
+  border-color: rgba(72, 203, 228, 0.35);
 }
 
 .greeting-copy {
@@ -177,7 +178,7 @@ function shareSnapshot(): void {
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  color: rgba(224, 242, 254, 0.88);
+  color: rgba(203, 240, 248, 0.88);
 }
 
 .greeting-title {
@@ -217,7 +218,7 @@ function shareSnapshot(): void {
   border-color: #0f2942;
   color: #ffffff;
   box-shadow:
-    inset 0 1px 0 rgba(186, 230, 253, 0.22),
+    inset 0 1px 0 rgba(203, 240, 248, 0.22),
     0 3px 0 #030b16,
     0 7px 16px -3px rgba(7, 22, 41, 0.42);
 }
@@ -225,7 +226,7 @@ function shareSnapshot(): void {
 .sky-hero .btn-primary:hover {
   background: linear-gradient(180deg, #18365e 0%, #0b1f38 100%);
   box-shadow:
-    inset 0 1px 0 rgba(186, 230, 253, 0.28),
+    inset 0 1px 0 rgba(203, 240, 248, 0.28),
     0 4px 0 #030b16,
     0 10px 20px -3px rgba(7, 22, 41, 0.48);
 }

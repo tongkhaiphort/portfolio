@@ -127,7 +127,7 @@ function saveProfileDraft(): void {
   updateProfile(
     {
       full_name: name,
-      role_title: draft.value.role_title.trim() || 'Lead Engineer',
+      role_title: draft.value.role_title.trim() || 'Full-Stack Developer',
       headline: draft.value.headline.trim(),
       phone: draft.value.phone.trim() || null,
       email,
@@ -358,7 +358,9 @@ const feedEntries = computed(() => {
                   </button>
                 </div>
               </div>
+            </div>
 
+            <div class="identity-details-grid">
               <div class="contact-meta-grid">
                 <div class="meta-cell">
                   <AppIcon name="phone" :size="14" class="meta-icon" />
@@ -377,33 +379,32 @@ const feedEntries = computed(() => {
                   <span>{{ profile.headline }}</span>
                 </div>
               </div>
-            </div>
-          </div>
 
-          <!-- 3-Metric Strip with full-width colored underlines matching reference layout -->
-          <div class="hero-metrics-strip">
-            <div class="metric-col">
-              <span class="metric-label">Total Projects</span>
-              <strong class="metric-num">{{ projects.length }}</strong>
-              <span class="metric-bar-track">
-                <span class="metric-bar-fill coral" style="width: 100%" />
-              </span>
-            </div>
+              <div class="hero-metrics-strip">
+                <div class="metric-col">
+                  <span class="metric-label">Total Projects</span>
+                  <strong class="metric-num">{{ projects.length }}</strong>
+                  <span class="metric-bar-track">
+                    <span class="metric-bar-fill coral" style="width: 100%" />
+                  </span>
+                </div>
 
-            <div class="metric-col">
-              <span class="metric-label">Tasks Completed</span>
-              <strong class="metric-num">{{ clearedTasksCount }}</strong>
-              <span class="metric-bar-track">
-                <span class="metric-bar-fill aqua" style="width: 100%" />
-              </span>
-            </div>
+                <div class="metric-col">
+                  <span class="metric-label">Tasks Completed</span>
+                  <strong class="metric-num">{{ clearedTasksCount }}</strong>
+                  <span class="metric-bar-track">
+                    <span class="metric-bar-fill aqua" style="width: 100%" />
+                  </span>
+                </div>
 
-            <div class="metric-col">
-              <span class="metric-label">Core Skills</span>
-              <strong class="metric-num">{{ skills.length }}</strong>
-              <span class="metric-bar-track">
-                <span class="metric-bar-fill lime" style="width: 100%" />
-              </span>
+                <div class="metric-col">
+                  <span class="metric-label">Core Skills</span>
+                  <strong class="metric-num">{{ skills.length }}</strong>
+                  <span class="metric-bar-track">
+                    <span class="metric-bar-fill lime" style="width: 100%" />
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -839,24 +840,29 @@ const feedEntries = computed(() => {
 }
 
 .hero-main-row {
-  display: flex;
-  gap: 20px;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-areas:
+    "portrait identity"
+    "portrait details";
+  gap: 18px 24px;
+  align-items: start;
   min-width: 0;
 }
 
 .portrait-column {
+  grid-area: portrait;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  flex-shrink: 0;
+  min-width: 0;
 }
 
 .portrait-dropzone {
   position: relative;
-  width: 112px;
-  height: 112px;
+  width: 240px;
+  height: 280px;
   border-radius: 14px;
   border: 1.5px solid var(--border-color);
   background: var(--bg-surface-subtle);
@@ -891,8 +897,9 @@ const feedEntries = computed(() => {
 .portrait-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 20%;
+  object-fit: contain;
+  object-position: center;
+  background: #f3f5f8;
   display: block;
 }
 
@@ -915,7 +922,7 @@ const feedEntries = computed(() => {
 .portrait-hover-veil {
   position: absolute;
   inset: 0;
-  background: rgba(12, 35, 68, 0.56);
+  background: rgba(3, 24, 39, 0.12);
   color: #ffffff;
   display: flex;
   flex-direction: column;
@@ -924,8 +931,15 @@ const feedEntries = computed(() => {
   gap: 4px;
   font-size: 11px;
   font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
   opacity: 0;
   transition: opacity 150ms var(--ease-out);
+}
+
+.portrait-hover-veil span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(3, 24, 39, 0.76);
 }
 
 .portrait-dropzone:hover .portrait-hover-veil,
@@ -936,10 +950,10 @@ const feedEntries = computed(() => {
 
 .camera-corner-badge {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
-  width: 24px;
-  height: 24px;
+  right: 8px;
+  bottom: 8px;
+  width: 28px;
+  height: 28px;
   border-radius: 999px;
   background: linear-gradient(180deg, var(--accent-primary-top) 0%, var(--accent-primary) 100%);
   color: #ffffff;
@@ -954,6 +968,7 @@ const feedEntries = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  align-self: flex-start;
 }
 
 .mini-text-link {
@@ -974,11 +989,11 @@ const feedEntries = computed(() => {
 }
 
 .identity-column {
-  flex: 1;
+  grid-area: identity;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 0;
 }
 
 .identity-head {
@@ -989,7 +1004,7 @@ const feedEntries = computed(() => {
 }
 
 .profile-name {
-  font-size: 18.5px;
+  font-size: clamp(26px, 2.2vw, 34px);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
@@ -997,7 +1012,7 @@ const feedEntries = computed(() => {
 
 .profile-sub {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-muted);
 }
 
@@ -1054,17 +1069,27 @@ const feedEntries = computed(() => {
     0 2px 0 var(--accent-primary-lip);
 }
 
-.contact-meta-grid {
+.identity-details-grid {
+  grid-area: details;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px 16px;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: start;
+  gap: 20px;
+  min-width: 0;
+}
+
+.contact-meta-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
 }
 
 .meta-cell {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--text-secondary);
   min-width: 0;
 }
@@ -1082,26 +1107,27 @@ const feedEntries = computed(() => {
 
 /* 3-metric strip with colored underlines */
 .hero-metrics-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
 }
 
 .metric-col {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 10px;
 }
 
 .metric-label {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-muted);
   font-weight: 500;
 }
 
 .metric-num {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
@@ -1109,6 +1135,7 @@ const feedEntries = computed(() => {
 }
 
 .metric-bar-track {
+  grid-column: 1 / -1;
   height: 4px;
   width: 100%;
   border-radius: 999px;
@@ -1718,8 +1745,48 @@ const feedEntries = computed(() => {
 
 @media (max-width: 720px) {
   .hero-main-row {
+    grid-template-columns: minmax(124px, 0.9fr) minmax(0, 1fr);
+    grid-template-areas:
+      "portrait identity"
+      "details details";
+    gap: 16px 12px;
+  }
+
+  .portrait-column {
+    align-items: flex-start;
+  }
+
+  .portrait-dropzone {
+    width: min(100%, 170px);
+    height: 190px;
+  }
+
+  .portrait-quick-links {
+    align-self: flex-start;
+  }
+
+  .identity-head {
     flex-direction: column;
-    align-items: stretch;
+    gap: 10px;
+  }
+
+  .profile-name {
+    font-size: clamp(22px, 6vw, 28px);
+    overflow-wrap: anywhere;
+  }
+
+  .profile-sub {
+    font-size: 12px;
+  }
+
+  .hero-icon-actions {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .identity-details-grid {
+    grid-template-columns: 1fr;
+    gap: 22px;
   }
 
   .contact-meta-grid,
@@ -1728,6 +1795,16 @@ const feedEntries = computed(() => {
   .objects-grid,
   .edit-form-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 400px) {
+  .hero-main-row {
+    grid-template-columns: 118px minmax(0, 1fr);
+  }
+
+  .portrait-dropzone {
+    height: 164px;
   }
 }
 </style>

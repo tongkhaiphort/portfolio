@@ -38,7 +38,7 @@ import type {
 export const WORKSPACE_TODAY_ISO = '2024-10-21'
 
 const activeNav = ref<NavSectionId>('dashboard')
-const isDark = ref(false)
+const isDark = ref(true)
 const sidebarCollapsed = ref(false)
 const mobileMenuOpen = ref(false)
 const searchQuery = ref('')
@@ -147,7 +147,68 @@ async function encodeImageFile(
   }
 }
 
-const profile = ref(loadPersistedData(STORAGE_KEYS.profile, initialProfile))
+function loadInitialProfile(): Profile {
+  let loaded = loadPersistedData(STORAGE_KEYS.profile, initialProfile)
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      let mutated = false
+      const seededAvatarKey = 'novaportfolio.avatar_seeded.v1'
+      if (!loaded.avatar_url && !window.localStorage.getItem(seededAvatarKey)) {
+        window.localStorage.setItem(seededAvatarKey, '1')
+        loaded = { ...loaded, avatar_url: initialProfile.avatar_url }
+        mutated = true
+      }
+
+      const identityKey = 'novaportfolio.identity_phort.v1'
+      if (!window.localStorage.getItem(identityKey)) {
+        window.localStorage.setItem(identityKey, '1')
+        if (
+          loaded.full_name === 'Alex Rivera' ||
+          loaded.role_title === 'Lead Engineer' ||
+          loaded.headline === 'Lead Full-Stack & AI Systems Engineer'
+        ) {
+          loaded = {
+            ...loaded,
+            full_name: initialProfile.full_name,
+            initials: initialProfile.initials,
+            role_title: initialProfile.role_title,
+            headline: initialProfile.headline,
+            tagline: initialProfile.tagline,
+            bio: initialProfile.bio,
+            email: initialProfile.email,
+            github_url: initialProfile.github_url,
+            linkedin_url: initialProfile.linkedin_url,
+            twitter_url: initialProfile.twitter_url,
+          }
+          mutated = true
+        }
+      }
+
+      const githubKey = 'novaportfolio.github_tongkhaiphort.v1'
+      if (!window.localStorage.getItem(githubKey)) {
+        window.localStorage.setItem(githubKey, '1')
+        if (
+          !loaded.github_url ||
+          loaded.github_url === 'https://github.com/alexrivera' ||
+          loaded.github_url === 'https://github.com/phorttongkhai'
+        ) {
+          loaded = {
+            ...loaded,
+            github_url: initialProfile.github_url,
+          }
+          mutated = true
+        }
+      }
+
+      if (mutated) persistData(STORAGE_KEYS.profile, loaded)
+    } catch {
+      // Ignore storage access errors cleanly
+    }
+  }
+  return loaded
+}
+
+const profile = ref(loadInitialProfile())
 const categories = ref(structuredClone(initialCategories))
 const goals = ref(structuredClone(initialGoals))
 const tasks = ref(structuredClone(initialTasks))
