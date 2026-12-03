@@ -16,8 +16,8 @@ class TaskSeeder extends Seeder
      */
     public function run(): void
     {
-         $user = User::where('email', 'admin@example.com')
-            ->firstOrFail();
+        $user = User::where('email', 'tongkhaiphort@gmail.com')->first()
+            ?? User::query()->firstOrFail();
 
         $category = Category::where('user_id', $user->id)
             ->where('name', 'Backend')
@@ -64,7 +64,6 @@ class TaskSeeder extends Seeder
                 array_merge($task, [
                     'category_id' => $category->id,
                     'goal_id' => $goal->id,
-                    'start_date' => now()->toDateString(),
                     'due_date' => now()->addDays(7)->toDateString(),
                     'completed_at' => $task['status'] === 'completed'
                         ? now()

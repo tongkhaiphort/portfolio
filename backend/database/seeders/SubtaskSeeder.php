@@ -15,11 +15,11 @@ class SubtaskSeeder extends Seeder
      */
     public function run(): void
     {
-        //
-        $user = User::where('email','admin@example.com')->firstOrFail();
-        $task = Task::where('user_id',$user->id)
-                ->where('title','Build auth API')
-                ->firstOrFail();
+        $user = User::where('email', 'tongkhaiphort@gmail.com')->first()
+            ?? User::query()->firstOrFail();
+        $task = Task::where('user_id', $user->id)
+            ->where('title', 'Build authentication API')
+            ->firstOrFail();
         $subtasks = [
              'Install Laravel Sanctum',
             'Create AuthController',

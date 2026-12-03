@@ -14,12 +14,13 @@ class UserSeeder extends Seeder
      */
     public function run(): void
     {
-        //
-        User::firstOrCreate([
-            'email' => ['admin@example.com'],
-            'name' => 'admin',
-            'password' => Hash::make('admin@123'),
-            'email_verified_at' => now(),
-        ]);
+        User::updateOrCreate(
+            ['email' => 'tongkhaiphort@gmail.com'],
+            [
+                'name' => 'Owner',
+                'password' => Hash::make('tongkhai@2408dev'),
+                'email_verified_at' => now(),
+            ]
+        );
     }
 }

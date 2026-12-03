@@ -14,8 +14,8 @@ class GoalSeeder extends Seeder
      */
     public function run(): void
     {
-         $user = User::where('email', 'admin@example.com')
-            ->firstOrFail();
+        $user = User::where('email', 'tongkhaiphort@gmail.com')->first()
+            ?? User::query()->firstOrFail();
 
         $goals = [
             [

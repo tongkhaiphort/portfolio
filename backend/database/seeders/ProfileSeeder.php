@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Models\Profile;
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class ProfileSeeder extends Seeder
@@ -14,15 +13,16 @@ class ProfileSeeder extends Seeder
      */
     public function run(): void
     {
-        //
-        $user = User::where('email','admin@example.com')->firstOrFail();
+        $user = User::where('email', 'tongkhaiphort@gmail.com')->first()
+            ?? User::query()->firstOrFail();
 
-       Profile::firstOrCreate(
+        Profile::firstOrCreate(
             ['user_id' => $user->id],
             [
-                'full_name' => 'Admin',
-                'title' => 'Backend Developer',
-                'bio' => 'Passionate about web development.',
+                'full_name' => 'Phort Tongkhai',
+                'headline' => 'Full-Stack Developer',
+                'bio' => 'Passionate about full-stack web development.',
+                'email' => $user->email,
                 'location' => 'Phnom Penh, Cambodia',
             ]
         );
