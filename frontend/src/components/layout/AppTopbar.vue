@@ -37,6 +37,7 @@ const breadcrumbMap: Record<NavSectionId, { group: string; page: string }> = {
   messages: { group: 'Portfolio', page: 'Messages' },
   settings: { group: 'System', page: 'Settings' },
   'public-portfolio': { group: 'Public', page: 'Live Portfolio' },
+  login: { group: 'Auth', page: 'Sign In' },
 }
 
 const currentCrumb = computed(() => breadcrumbMap[activeNav.value])

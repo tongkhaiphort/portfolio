@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useDashboardState } from '@/composables/useDashboardState'
 import AppIcon from '@/components/icons/AppIcon.vue'
+import MagicBentoCard from '@/components/effects/MagicBentoCard.vue'
 
 const {
+  isDark,
   totalTasksCount,
   clearedTasksCount,
   inProgressCount,
@@ -22,90 +24,110 @@ const {
 <template>
   <section class="kpi-grid" aria-label="Workspace key performance indicators">
     <!-- Card 1: TOTAL TASKS -->
-    <article class="card kpi-card kpi-sky">
-      <div class="kpi-top">
-        <span class="kpi-label">TOTAL TASKS</span>
-        <button type="button" class="kpi-icon-box sky-icon" title="Open Todo List" @click="setNav('todos')">
-          <AppIcon name="sliders" :size="13" />
-        </button>
-      </div>
-      <div class="kpi-metric-row">
-        <span class="kpi-value">{{ totalTasksCount }}</span>
-        <span class="kpi-delta">+4 this week</span>
-      </div>
-      <div class="kpi-progress-wrap">
-        <div class="progress-track">
-          <div class="progress-fill" :style="{ width: sprintAllocatedPercent + '%' }" />
+    <MagicBentoCard tag="article" :radius="18" :enable-stars="isDark" class="kpi-shell kpi-sky-shell">
+      <div class="card kpi-card kpi-sky">
+        <div class="kpi-top">
+          <span class="kpi-label">TOTAL TASKS</span>
+          <button type="button" class="kpi-icon-box sky-icon" title="Open Todo List" @click="setNav('todos')">
+            <AppIcon name="sliders" :size="13" />
+          </button>
         </div>
-        <div class="kpi-foot-row">
-          <span>Sprint Capacity</span>
-          <strong class="foot-strong">{{ sprintAllocatedPercent }}% allocated</strong>
+        <div class="kpi-metric-row">
+          <span class="kpi-value">{{ totalTasksCount }}</span>
+          <span class="kpi-delta">+4 this week</span>
+        </div>
+        <div class="kpi-progress-wrap">
+          <div class="progress-track">
+            <div class="progress-fill" :style="{ width: sprintAllocatedPercent + '%' }" />
+          </div>
+          <div class="kpi-foot-row">
+            <span>Sprint Capacity</span>
+            <strong class="foot-strong">{{ sprintAllocatedPercent }}% allocated</strong>
+          </div>
         </div>
       </div>
-    </article>
+    </MagicBentoCard>
 
     <!-- Card 2: IN-PROGRESS FLOW -->
-    <article class="card kpi-card kpi-blue">
-      <div class="kpi-top">
-        <span class="kpi-label">IN-PROGRESS FLOW</span>
-        <span class="kpi-icon-box blue-icon">
-          <AppIcon name="refresh" :size="13" />
-        </span>
+    <MagicBentoCard tag="article" :radius="18" :enable-stars="isDark" class="kpi-shell kpi-blue-shell">
+      <div class="card kpi-card kpi-blue">
+        <div class="kpi-top">
+          <span class="kpi-label">IN-PROGRESS FLOW</span>
+          <span class="kpi-icon-box blue-icon">
+            <AppIcon name="refresh" :size="13" />
+          </span>
+        </div>
+        <div class="kpi-metric-row">
+          <span class="kpi-value">{{ inProgressCount }}</span>
+          <span class="kpi-delta">active tracks</span>
+        </div>
+        <div class="flow-chips">
+          <span class="flow-chip urgent">
+            <strong>{{ inProgressUrgentCount }}</strong> Urgent
+          </span>
+          <span class="flow-chip high">
+            <strong>{{ inProgressHighCount }}</strong> High
+          </span>
+          <span class="flow-chip normal">
+            <strong>{{ inProgressNormalCount }}</strong> Normal
+          </span>
+        </div>
       </div>
-      <div class="kpi-metric-row">
-        <span class="kpi-value">{{ inProgressCount }}</span>
-        <span class="kpi-delta">active tracks</span>
-      </div>
-      <div class="flow-chips">
-        <span class="flow-chip urgent">
-          <strong>{{ inProgressUrgentCount }}</strong> Urgent
-        </span>
-        <span class="flow-chip high">
-          <strong>{{ inProgressHighCount }}</strong> High
-        </span>
-        <span class="flow-chip normal">
-          <strong>{{ inProgressNormalCount }}</strong> Normal
-        </span>
-      </div>
-    </article>
+    </MagicBentoCard>
 
     <!-- Card 3: COMPLETION RATE -->
-    <article class="card kpi-card kpi-emerald">
-      <div class="kpi-top">
-        <span class="kpi-label">COMPLETION RATE</span>
-        <span class="kpi-icon-box emerald-icon">
-          <AppIcon name="check-circle" :size="13" />
-        </span>
+    <MagicBentoCard
+      tag="article"
+      :radius="18"
+      :enable-stars="isDark"
+      :glow-color="isDark ? '#34d399' : '#0d9488'"
+      class="kpi-shell kpi-emerald-shell"
+    >
+      <div class="card kpi-card kpi-emerald">
+        <div class="kpi-top">
+          <span class="kpi-label">COMPLETION RATE</span>
+          <span class="kpi-icon-box emerald-icon">
+            <AppIcon name="check-circle" :size="13" />
+          </span>
+        </div>
+        <div class="kpi-metric-row">
+          <span class="kpi-value">{{ completionRate }}%</span>
+          <span class="kpi-delta">({{ clearedTasksCount }} cleared)</span>
+        </div>
+        <div class="kpi-foot-row">
+          <span class="trend-good">↗ On Sprint Track</span>
+          <span class="goal-muted">Goal: {{ sprintGoalPercent }}%</span>
+        </div>
       </div>
-      <div class="kpi-metric-row">
-        <span class="kpi-value">{{ completionRate }}%</span>
-        <span class="kpi-delta">({{ clearedTasksCount }} cleared)</span>
-      </div>
-      <div class="kpi-foot-row">
-        <span class="trend-good">↗ On Sprint Track</span>
-        <span class="goal-muted">Goal: {{ sprintGoalPercent }}%</span>
-      </div>
-    </article>
+    </MagicBentoCard>
 
     <!-- Card 4: CRITICAL ATTENTION -->
-    <article class="card kpi-card critical-card">
-      <div class="kpi-top">
-        <span class="kpi-label critical-label">CRITICAL ATTENTION</span>
-        <span class="kpi-icon-box critical-icon">
-          <AppIcon name="alert-triangle" :size="13" />
-        </span>
+    <MagicBentoCard
+      tag="article"
+      :radius="18"
+      :enable-stars="isDark"
+      :glow-color="isDark ? '#fb7185' : '#dc2626'"
+      class="kpi-shell kpi-critical-shell"
+    >
+      <div class="card kpi-card critical-card">
+        <div class="kpi-top">
+          <span class="kpi-label critical-label">CRITICAL ATTENTION</span>
+          <span class="kpi-icon-box critical-icon">
+            <AppIcon name="alert-triangle" :size="13" />
+          </span>
+        </div>
+        <div class="kpi-metric-row">
+          <span class="kpi-value critical-value">{{ overdueCount }}</span>
+          <span class="kpi-delta critical-sub">{{ overdueCount === 1 ? 'Overdue' : 'Overdue' }}</span>
+        </div>
+        <div class="kpi-foot-row">
+          <button type="button" class="resolve-link" @click="focusUrgentBlockers">
+            Resolve blockers →
+          </button>
+          <span class="ticket-code">{{ primaryBlockerCode }}</span>
+        </div>
       </div>
-      <div class="kpi-metric-row">
-        <span class="kpi-value critical-value">{{ overdueCount }}</span>
-        <span class="kpi-delta critical-sub">{{ overdueCount === 1 ? 'Overdue' : 'Overdue' }}</span>
-      </div>
-      <div class="kpi-foot-row">
-        <button type="button" class="resolve-link" @click="focusUrgentBlockers">
-          Resolve blockers →
-        </button>
-        <span class="ticket-code">{{ primaryBlockerCode }}</span>
-      </div>
-    </article>
+    </MagicBentoCard>
   </section>
 </template>
 
@@ -124,41 +146,7 @@ const {
   gap: 10px;
   position: relative;
   overflow: hidden;
-  border-top-width: 2.5px;
-  animation: kpiReveal 240ms var(--ease-out) backwards;
-}
-
-.kpi-card:nth-child(1) {
-  animation-delay: 0ms;
-}
-
-.kpi-card:nth-child(2) {
-  animation-delay: 40ms;
-}
-
-.kpi-card:nth-child(3) {
-  animation-delay: 70ms;
-}
-
-.kpi-card:nth-child(4) {
-  animation-delay: 95ms;
-}
-
-@keyframes kpiReveal {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kpi-card {
-    animation: none;
-  }
+  border-top: 2px solid transparent;
 }
 
 .kpi-sky {
@@ -174,9 +162,8 @@ const {
 }
 
 .critical-card {
-  border-color: var(--danger-border);
   border-top-color: var(--danger-dot);
-  background: linear-gradient(180deg, var(--bg-surface) 0%, var(--danger-bg) 160%);
+  background: linear-gradient(180deg, transparent 0%, var(--danger-bg) 170%) !important;
 }
 
 .kpi-top {

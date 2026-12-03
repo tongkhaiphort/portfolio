@@ -7,6 +7,7 @@ import ShapeGrid from '@/components/effects/ShapeGrid.vue'
 import BlurText from '@/components/effects/BlurText.vue'
 import TechText from '@/components/effects/TechText.vue'
 import LanyardMount from '@/components/effects/LanyardMount.vue'
+import SpecularButton from '@/components/effects/SpecularButton.vue'
 import laravelLogo from '@/assets/logos/laravel.png'
 import vueLogo from '@/assets/logos/vue.png'
 import mysqlLogo from '@/assets/logos/mysql.png'
@@ -23,6 +24,7 @@ const scrollProgress = ref(0)
 const isScrolled = ref(false)
 const showBackToTop = ref(false)
 const mobileMenuOpen = ref(false)
+const lanyardSize = ref(0.65)
 const activeSection = ref<'home' | 'case-studies' | 'technical-skills' | 'recent-work' | 'contact'>('home')
 
 const navItems: Array<{ id: typeof activeSection.value; label: string }> = [
@@ -151,11 +153,17 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
+function updateLanyardSize(): void {
+  lanyardSize.value = window.innerWidth <= 600 ? 0.84 : 0.65
+}
+
 onMounted(() => {
   window.scrollTo(0, 0)
+  updateLanyardSize()
   updateScrollTelemetry()
   window.addEventListener('scroll', updateScrollTelemetry, { passive: true })
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('resize', updateLanyardSize)
 
   const targets = pageRootRef.value?.querySelectorAll('[data-reveal]') ?? []
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -187,6 +195,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('scroll', updateScrollTelemetry)
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', updateLanyardSize)
   observer?.disconnect()
   observer = null
 })
@@ -234,36 +243,64 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
         </ul>
 
         <div class="nav-right-actions">
-          <a
+          <SpecularButton
             v-if="profile.github_url"
             :href="profile.github_url"
             target="_blank"
             rel="noopener noreferrer"
-            class="social-icon-link desktop-only-social"
+            size="sm"
+            :radius="10"
+            tint="#48cbe4"
+            :tint-opacity="0.08"
+            :blur="10"
+            text-color="#cbf0f8"
+            line-color="#48cbe4"
+            base-color="#27617a"
+            :idle-intensity="0.4"
+            :proximity="150"
+            class="icon-spec-btn desktop-only-social"
             aria-label="GitHub"
             title="GitHub"
           >
             <AppIcon name="github" :size="16" />
-          </a>
-          <a
+          </SpecularButton>
+          <SpecularButton
             href="#contact"
-            class="social-icon-link desktop-only-social"
+            size="sm"
+            :radius="10"
+            tint="#48cbe4"
+            :tint-opacity="0.08"
+            :blur="10"
+            text-color="#cbf0f8"
+            line-color="#48cbe4"
+            base-color="#27617a"
+            :idle-intensity="0.4"
+            :proximity="150"
+            class="icon-spec-btn desktop-only-social"
             aria-label="Email"
             title="Get In Touch"
             @click.prevent="scrollToSection('contact')"
           >
             <AppIcon name="mail" :size="15" />
-          </a>
+          </SpecularButton>
 
-          <button
-            type="button"
-            class="mobile-menu-btn"
+          <SpecularButton
+            size="sm"
+            :radius="10"
+            tint="#48cbe4"
+            :tint-opacity="0.12"
+            :blur="10"
+            text-color="#e5f7fc"
+            line-color="#48cbe4"
+            base-color="#27617a"
+            :idle-intensity="0.45"
+            class="icon-spec-btn mobile-menu-btn"
             :aria-expanded="mobileMenuOpen"
             aria-label="Toggle navigation menu"
             @click="mobileMenuOpen = !mobileMenuOpen"
           >
             <AppIcon :name="mobileMenuOpen ? 'close' : 'menu'" :size="17" />
-          </button>
+          </SpecularButton>
         </div>
       </nav>
 
@@ -283,24 +320,42 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
           </button>
 
           <div class="mobile-drawer-footer">
-            <a
+            <SpecularButton
               v-if="profile.github_url"
               :href="profile.github_url"
               target="_blank"
               rel="noopener noreferrer"
-              class="social-icon-link"
+              size="sm"
+              :radius="10"
+              tint="#48cbe4"
+              :tint-opacity="0.08"
+              :blur="10"
+              text-color="#cbf0f8"
+              line-color="#48cbe4"
+              base-color="#27617a"
+              :idle-intensity="0.4"
+              class="icon-spec-btn"
               aria-label="GitHub"
             >
               <AppIcon name="github" :size="16" />
-            </a>
-            <a
+            </SpecularButton>
+            <SpecularButton
               href="#contact"
-              class="social-icon-link"
+              size="sm"
+              :radius="10"
+              tint="#48cbe4"
+              :tint-opacity="0.08"
+              :blur="10"
+              text-color="#cbf0f8"
+              line-color="#48cbe4"
+              base-color="#27617a"
+              :idle-intensity="0.4"
+              class="icon-spec-btn"
               aria-label="Email"
               @click.prevent="scrollToSection('contact')"
             >
               <AppIcon name="mail" :size="15" />
-            </a>
+            </SpecularButton>
           </div>
         </div>
       </Transition>
@@ -359,23 +414,51 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
               />
 
               <div class="hero-cta-row">
-                <button
-                  type="button"
-                  class="btn-3d btn-3d-sky btn-3d-lg"
+                <SpecularButton
+                  size="lg"
+                  :radius="14"
+                  tint="#0277b6"
+                  :tint-opacity="0.34"
+                  :blur="12"
+                  text-color="#ffffff"
+                  line-color="#cbf0f8"
+                  base-color="#48cbe4"
+                  :intensity="1.15"
+                  :idle-intensity="0.48"
+                  :shine-size="14"
+                  :shine-fade="38"
+                  :thickness="1.35"
+                  :glow="1.15"
+                  :proximity="250"
+                  class="hero-cta-btn"
                   @click="scrollToSection('case-studies')"
                 >
                   <span>Explore My Projects</span>
                   <AppIcon name="chevron-right" :size="16" />
-                </button>
+                </SpecularButton>
 
-                <button
-                  type="button"
-                  class="btn-3d btn-3d-navy btn-3d-lg"
+                <SpecularButton
+                  size="lg"
+                  :radius="14"
+                  tint="#ffffff"
+                  :tint-opacity="0.06"
+                  :blur="12"
+                  text-color="#e5f7fc"
+                  line-color="#48cbe4"
+                  base-color="#27617a"
+                  :intensity="1"
+                  :idle-intensity="0.38"
+                  :shine-size="12"
+                  :shine-fade="34"
+                  :thickness="1.2"
+                  :glow="1"
+                  :proximity="250"
+                  class="hero-cta-btn"
                   @click="scrollToSection('contact')"
                 >
                   <AppIcon name="mail" :size="15" />
                   <span>Let's Work Together</span>
-                </button>
+                </SpecularButton>
               </div>
 
               <div class="hero-metrics-inline">
@@ -403,25 +486,40 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
                   :back-image="profile.avatar_url || undefined"
                   :label="`${profile.full_name} profile badge`"
                   image-fit="cover"
-                  card-color="#cbf0f8"
+                  card-color="#ffffff"
                   finish="matte"
-                  :size="0.76"
+                  :size="lanyardSize"
                   strap-color="#0277b6"
+                  :strap-length="0.16"
                   metal="silver"
                 />
               </div>
             </div>
           </div>
 
-          <!-- 3D Tech Keycaps Strip -->
+          <!-- Specular Tech Keycaps Strip -->
           <div class="tech-strip scroll-reveal delay-2 is-visible">
             <span class="tech-strip-label">Technologies I Work With</span>
             <div class="tech-grid">
-              <button
+              <SpecularButton
                 v-for="item in techKeycaps"
                 :key="item.label"
-                type="button"
-                class="tech-key-3d"
+                size="md"
+                :radius="10"
+                tint="#102f43"
+                :tint-opacity="0.48"
+                :blur="10"
+                text-color="#cbf0f8"
+                line-color="#48cbe4"
+                base-color="#20485e"
+                :intensity="1"
+                :idle-intensity="0.34"
+                :shine-size="12"
+                :shine-fade="34"
+                :thickness="1.2"
+                :glow="0.95"
+                :proximity="220"
+                class="tech-key-spec"
                 @click="handleTechClick"
               >
                 <img
@@ -431,7 +529,7 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
                   :class="{ 'logo-invert': item.invert, 'logo-glow': item.softGlow }"
                 />
                 <span>{{ item.label }}</span>
-              </button>
+              </SpecularButton>
             </div>
           </div>
         </div>
@@ -473,15 +571,26 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
                 </div>
 
                 <div class="case-actions">
-                  <button
-                    type="button"
-                    class="btn-3d"
-                    :class="`btn-3d-${caseStudyAccent(idx)}`"
+                  <SpecularButton
+                    size="md"
+                    :radius="12"
+                    :tint="caseStudyAccent(idx) === 'sky' ? '#0277b6' : caseStudyAccent(idx) === 'ocean' ? '#0b3c68' : '#102f43'"
+                    :tint-opacity="0.46"
+                    :blur="12"
+                    text-color="#ffffff"
+                    line-color="#9ce3ef"
+                    base-color="#27617a"
+                    :intensity="1.08"
+                    :idle-intensity="0.42"
+                    :thickness="1.25"
+                    :glow="1.05"
+                    :proximity="230"
+                    class="section-cta-spec"
                     @click="selectedProjectModal = proj"
                   >
                     <span>View case study</span>
                     <AppIcon name="chevron-right" :size="15" />
-                  </button>
+                  </SpecularButton>
                 </div>
               </div>
 
@@ -591,14 +700,23 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
           </div>
 
           <div class="carousel-row scroll-reveal" data-reveal>
-            <button
-              type="button"
-              class="btn-3d-circle prev-next-btn"
+            <SpecularButton
+              size="sm"
+              :radius="999"
+              tint="#102f43"
+              :tint-opacity="0.62"
+              :blur="10"
+              text-color="#cbf0f8"
+              line-color="#48cbe4"
+              base-color="#27617a"
+              :idle-intensity="0.4"
+              :proximity="180"
+              class="prev-next-spec prev-next-btn"
               aria-label="Previous projects"
               @click="prevSlide"
             >
               <AppIcon name="chevron-left" :size="18" />
-            </button>
+            </SpecularButton>
 
             <div class="carousel-grid">
               <article
@@ -626,26 +744,47 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
                 </div>
 
                 <div class="recent-footer">
-                  <button
-                    type="button"
-                    class="btn-3d btn-3d-sky"
+                  <SpecularButton
+                    size="md"
+                    :radius="12"
+                    tint="#0277b6"
+                    :tint-opacity="0.4"
+                    :blur="12"
+                    text-color="#ffffff"
+                    line-color="#cbf0f8"
+                    base-color="#48cbe4"
+                    :intensity="1.1"
+                    :idle-intensity="0.44"
+                    :thickness="1.25"
+                    :glow="1.1"
+                    :proximity="230"
+                    class="section-cta-spec"
                     @click="selectedProjectModal = proj"
                   >
                     <span>View Project</span>
                     <AppIcon name="chevron-right" :size="15" />
-                  </button>
+                  </SpecularButton>
                 </div>
               </article>
             </div>
 
-            <button
-              type="button"
-              class="btn-3d-circle prev-next-btn"
+            <SpecularButton
+              size="sm"
+              :radius="999"
+              tint="#102f43"
+              :tint-opacity="0.62"
+              :blur="10"
+              text-color="#cbf0f8"
+              line-color="#48cbe4"
+              base-color="#27617a"
+              :idle-intensity="0.4"
+              :proximity="180"
+              class="prev-next-spec prev-next-btn"
               aria-label="Next projects"
               @click="nextSlide"
             >
               <AppIcon name="chevron-right" :size="18" />
-            </button>
+            </SpecularButton>
           </div>
 
           <div v-if="slideCount > 1" class="carousel-dots">
@@ -711,10 +850,28 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
               />
             </label>
 
-            <button type="submit" class="btn-3d btn-3d-sky btn-3d-lg full-btn">
+            <SpecularButton
+              type="submit"
+              size="lg"
+              :radius="14"
+              tint="#0277b6"
+              :tint-opacity="0.38"
+              :blur="12"
+              text-color="#ffffff"
+              line-color="#cbf0f8"
+              base-color="#48cbe4"
+              :intensity="1.15"
+              :idle-intensity="0.48"
+              :shine-size="14"
+              :shine-fade="38"
+              :thickness="1.35"
+              :glow="1.15"
+              :proximity="250"
+              class="full-btn"
+            >
               <span>Send Message</span>
               <AppIcon name="chevron-right" :size="16" />
-            </button>
+            </SpecularButton>
 
             <p v-if="formSubmitted" class="contact-success-note" role="status">
               <AppIcon name="check" :size="14" />
@@ -730,42 +887,74 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
       <div class="footer-inner">
         <span class="footer-copy">© {{ new Date().getFullYear() }} {{ profile.full_name }} · Full-Stack Developer</span>
         <div class="footer-actions">
-          <a
+          <SpecularButton
             v-if="profile.github_url"
             :href="profile.github_url"
             target="_blank"
             rel="noopener noreferrer"
-            class="social-icon-link"
+            size="sm"
+            :radius="10"
+            tint="#48cbe4"
+            :tint-opacity="0.08"
+            :blur="10"
+            text-color="#cbf0f8"
+            line-color="#48cbe4"
+            base-color="#27617a"
+            :idle-intensity="0.4"
+            :proximity="160"
+            class="icon-spec-btn"
             aria-label="GitHub"
             title="GitHub"
           >
             <AppIcon name="github" :size="16" />
-          </a>
-          <a
+          </SpecularButton>
+          <SpecularButton
             href="#contact"
-            class="social-icon-link"
+            size="sm"
+            :radius="10"
+            tint="#48cbe4"
+            :tint-opacity="0.08"
+            :blur="10"
+            text-color="#cbf0f8"
+            line-color="#48cbe4"
+            base-color="#27617a"
+            :idle-intensity="0.4"
+            :proximity="160"
+            class="icon-spec-btn"
             aria-label="Email"
             title="Get In Touch"
             @click.prevent="scrollToSection('contact')"
           >
             <AppIcon name="mail" :size="15" />
-          </a>
+          </SpecularButton>
         </div>
       </div>
     </footer>
 
-    <!-- Floating Back-to-Top 3D Button -->
+    <!-- Floating Specular Scroll-to-Top Button -->
     <Transition name="material-pop">
-      <button
+      <SpecularButton
         v-if="showBackToTop"
-        type="button"
-        class="back-to-top-3d"
+        size="sm"
+        :radius="999"
+        tint="#0277b6"
+        :tint-opacity="0.52"
+        :blur="14"
+        text-color="#ffffff"
+        line-color="#cbf0f8"
+        base-color="#48cbe4"
+        :intensity="1.15"
+        :idle-intensity="0.55"
+        :thickness="1.3"
+        :glow="1.2"
+        :proximity="180"
+        class="back-to-top-spec"
         aria-label="Scroll back to top"
         title="Back to top"
         @click="scrollToTop"
       >
         <AppIcon name="chevron-left" :size="17" class="up-chevron" />
-      </button>
+      </SpecularButton>
     </Transition>
 
     <!-- Project Case Study Quick-View Modal -->
@@ -783,14 +972,21 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
                 <h3 class="pm-title">{{ selectedProjectModal.title }}</h3>
                 <p class="pm-client">{{ selectedProjectModal.client_name || 'Personal' }} · {{ selectedProjectModal.role || 'Full-Stack Developer' }}</p>
               </div>
-              <button
-                type="button"
-                class="pm-close-btn"
+              <SpecularButton
+                size="sm"
+                :radius="10"
+                tint="#102f43"
+                :tint-opacity="0.6"
+                text-color="#cbf0f8"
+                line-color="#48cbe4"
+                base-color="#27617a"
+                :idle-intensity="0.4"
+                class="icon-spec-btn"
                 aria-label="Close modal"
                 @click="selectedProjectModal = null"
               >
                 <AppIcon name="close" :size="16" />
-              </button>
+              </SpecularButton>
             </div>
 
             <p class="pm-desc">{{ selectedProjectModal.description || selectedProjectModal.summary }}</p>
@@ -802,25 +998,44 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
             </div>
 
             <div class="pm-footer">
-              <button
-                type="button"
-                class="btn-3d btn-3d-ocean"
+              <SpecularButton
+                size="md"
+                :radius="12"
+                tint="#102f43"
+                :tint-opacity="0.65"
+                :blur="10"
+                text-color="#e5f7fc"
+                line-color="#48cbe4"
+                base-color="#27617a"
+                :intensity="1.05"
+                :idle-intensity="0.42"
+                :glow="1"
                 @click="selectedProjectModal = null; scrollToSection('contact')"
               >
                 <AppIcon name="mail" :size="14" />
                 <span>Inquire About This Build</span>
-              </button>
+              </SpecularButton>
 
-              <a
+              <SpecularButton
                 v-if="selectedProjectModal.live_url"
                 :href="selectedProjectModal.live_url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="btn-3d btn-3d-sky"
+                size="md"
+                :radius="12"
+                tint="#0277b6"
+                :tint-opacity="0.45"
+                :blur="10"
+                text-color="#ffffff"
+                line-color="#cbf0f8"
+                base-color="#48cbe4"
+                :intensity="1.15"
+                :idle-intensity="0.48"
+                :glow="1.15"
               >
                 <span>Open Live Site</span>
                 <AppIcon name="external-link" :size="14" />
-              </a>
+              </SpecularButton>
             </div>
           </div>
         </div>
@@ -1032,166 +1247,37 @@ section[id] {
   gap: 12px;
 }
 
-.social-icon-link {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  border: 1px solid rgba(147, 197, 253, 0.25);
-  background: rgba(20, 51, 94, 0.55);
-  color: #93c5fd;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: color 150ms ease, border-color 150ms ease, transform 130ms ease;
+/* SPECULAR GLASS BUTTON LAYOUT OVERRIDES */
+.nav-right-actions .icon-spec-btn,
+.mobile-drawer-footer .icon-spec-btn,
+.footer-actions .icon-spec-btn,
+.project-modal-head .icon-spec-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  flex-shrink: 0;
 }
 
-.social-icon-link:hover {
-  color: #ffffff;
-  border-color: #38bdf8;
-  transform: translateY(-1px);
+.hero-cta-row .hero-cta-btn {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
+  padding: 14px 26px;
 }
 
-/* SIGNATURE 3D TACTILE PUSH BUTTONS */
-.btn-3d {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border-radius: 9px;
+.case-actions .section-cta-spec,
+.recent-footer .section-cta-spec {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 14px;
-  padding: 10px 18px;
-  border: 1px solid transparent;
-  cursor: pointer;
-  user-select: none;
-  transition:
-    transform 130ms cubic-bezier(0.23, 1, 0.32, 1),
-    box-shadow 130ms cubic-bezier(0.23, 1, 0.32, 1),
-    filter 150ms ease;
+  padding: 12px 22px;
 }
 
-.btn-3d-lg {
-  padding: 13px 24px;
-  font-size: 15px;
-  border-radius: 10px;
-}
-
-.btn-3d-sky {
-  background: linear-gradient(180deg, #38bdf8 0%, #0ea5e9 58%, #0284c7 100%);
-  border-color: #7dd3fc;
-  color: #ffffff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 6px 0 #0369a1,
-    0 12px 24px -4px rgba(14, 165, 233, 0.45);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .btn-3d-sky:hover {
-    transform: translateY(-2px);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.55),
-      0 8px 0 #0369a1,
-      0 16px 30px -4px rgba(56, 189, 248, 0.55);
-  }
-}
-
-.btn-3d-sky:active {
-  transform: translateY(4px) scale(0.985);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 2px 0 #0369a1,
-    0 4px 10px rgba(14, 165, 233, 0.3);
-}
-
-.btn-3d-navy {
-  background: linear-gradient(180deg, #2b63aa 0%, #214e8a 100%);
-  border-color: rgba(147, 197, 253, 0.38);
-  color: #e0f2fe;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 5px 0 #0b1f3a,
-    0 10px 20px -6px rgba(7, 20, 38, 0.55);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .btn-3d-navy:hover {
-    transform: translateY(-2px);
-    color: #ffffff;
-    border-color: #38bdf8;
-  }
-}
-
-.btn-3d-navy:active {
-  transform: translateY(3.5px) scale(0.985);
-  box-shadow: 0 1.5px 0 #0b1f3a;
-}
-
-.btn-3d-ocean {
-  background: linear-gradient(180deg, #2563eb 0%, #214e8a 100%);
-  border-color: #60a5fa;
-  color: #ffffff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 5px 0 #14335e,
-    0 10px 20px -6px rgba(33, 78, 138, 0.35);
-}
-
-.btn-3d-deep {
-  background: linear-gradient(180deg, #1e4b86 0%, #14335e 100%);
-  border-color: #3b82f6;
-  color: #ffffff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 5px 0 #081830,
-    0 10px 20px -6px rgba(15, 41, 66, 0.38);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .btn-3d-ocean:hover,
-  .btn-3d-deep:hover {
-    transform: translateY(-2px);
-  }
-}
-
-.btn-3d-ocean:active,
-.btn-3d-deep:active {
-  transform: translateY(3.5px) scale(0.985);
-}
-
-.btn-3d-circle {
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  border: 1px solid #bae6fd;
-  background: linear-gradient(180deg, #ffffff 0%, #eff8ff 100%);
-  color: #0369a1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.carousel-row .prev-next-spec {
+  width: 46px;
+  height: 46px;
+  padding: 0;
   flex-shrink: 0;
-  box-shadow:
-    inset 0 1px 0 #ffffff,
-    0 5px 0 #b4dbfa,
-    0 10px 18px -6px rgba(14, 74, 128, 0.2);
-  transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 130ms ease, color 140ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .btn-3d-circle:hover {
-    transform: translateY(-2px);
-    color: #0284c7;
-    box-shadow:
-      inset 0 1px 0 #ffffff,
-      0 7px 0 #b4dbfa,
-      0 14px 24px -6px rgba(14, 165, 233, 0.28);
-  }
-}
-
-.btn-3d-circle:active {
-  transform: translateY(3px) scale(0.96);
-  box-shadow: 0 2px 0 #b4dbfa;
 }
 
 /* HERO SECTION */
@@ -1332,12 +1418,30 @@ section[id] {
   display: flex;
   justify-content: center;
   align-items: center;
+  min-width: 0;
+  overflow: visible;
 }
 
 .hero-lanyard {
-  width: min(100%, 560px);
-  height: min(560px, 74vh);
-  min-height: 440px;
+  position: relative;
+  top: -76px;
+  width: 100%;
+  max-width: 560px;
+  height: 680px;
+  min-height: 680px;
+  overflow: visible;
+}
+
+.hero-lanyard :deep(.lanyard-mount) {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.hero-lanyard :deep(canvas) {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .portrait-frame {
@@ -1388,24 +1492,12 @@ section[id] {
   gap: 14px;
 }
 
-.tech-key-3d {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 15px 14px;
-  border-radius: 6px;
-  border: 1px solid #255a9c;
-  background: #14335e;
-  color: #93c5fd;
+.tech-grid .tech-key-spec {
+  width: 100%;
+  padding: 14px 12px;
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
-  transition:
-    transform 140ms var(--ease-out),
-    border-color 150ms ease,
-    color 150ms ease,
-    background-color 150ms ease;
 }
 
 .tech-logo-img {
@@ -1423,19 +1515,6 @@ section[id] {
 
 .tech-logo-img.logo-glow {
   filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.45));
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .tech-key-3d:hover {
-    transform: translateY(-2px);
-    background: rgba(33, 78, 138, 0.35);
-    color: #ffffff;
-    border-color: #93c5fd;
-  }
-}
-
-.tech-key-3d:active {
-  transform: scale(0.98);
 }
 
 /* SECTION HEADERS */
@@ -2009,9 +2088,12 @@ section[id] {
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.38);
 }
 
-.full-btn {
+.contact-form-card .full-btn {
   width: 100%;
   margin-top: 4px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
 }
 
 .contact-success-note {
@@ -2058,31 +2140,15 @@ section[id] {
   gap: 10px;
 }
 
-/* Floating Scroll-to-Top 3D Button */
-.back-to-top-3d {
+/* Floating Specular Scroll-to-Top Button */
+.portfolio-home > .back-to-top-spec {
   position: fixed;
   right: 24px;
   bottom: 24px;
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  border: 1px solid #7dd3fc;
-  background: linear-gradient(180deg, #38bdf8 0%, #0ea5e9 100%);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
   z-index: 45;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 5px 0 #0369a1,
-    0 12px 24px rgba(14, 165, 233, 0.4);
-  transition: transform 130ms ease, box-shadow 130ms ease;
-}
-
-.back-to-top-3d:active {
-  transform: translateY(3px);
-  box-shadow: 0 2px 0 #0369a1;
 }
 
 .up-chevron {
@@ -2130,18 +2196,6 @@ section[id] {
   font-family: var(--font-mono-body);
   font-size: 12px;
   color: #5c7a99;
-}
-
-.pm-close-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  border: 1px solid #cfe6fa;
-  background: #edf7fe;
-  color: #0f2942;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .pm-desc {
@@ -2204,6 +2258,12 @@ section[id] {
     gap: 32px;
   }
 
+  .hero-lanyard {
+    top: 0;
+    height: 600px;
+    min-height: 0;
+  }
+
   .order-flip,
   .order-visual-flip {
     order: initial;
@@ -2213,13 +2273,13 @@ section[id] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .prev-next-btn {
+  .carousel-row .prev-next-btn {
     display: none;
   }
 }
 
 .mobile-brand-chip,
-.mobile-menu-btn,
+.nav-right-actions .mobile-menu-btn,
 .mobile-nav-drawer {
   display: none;
 }
@@ -2236,7 +2296,7 @@ section[id] {
   }
 
   .nav-links,
-  .desktop-only-social {
+  .nav-right-actions .desktop-only-social {
     display: none;
   }
 
@@ -2274,22 +2334,11 @@ section[id] {
     flex-shrink: 0;
   }
 
-  .mobile-menu-btn {
+  .nav-right-actions .mobile-menu-btn {
     width: 34px;
     height: 34px;
-    border-radius: 8px;
-    border: 1px solid rgba(147, 197, 253, 0.35);
-    background: rgba(20, 51, 94, 0.75);
-    color: #e0f2fe;
+    padding: 0;
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background-color 140ms ease, transform 100ms ease;
-  }
-
-  .mobile-menu-btn:active {
-    transform: scale(0.94);
   }
 
   .mobile-nav-drawer {
@@ -2356,14 +2405,15 @@ section[id] {
 
 @media (max-width: 600px) {
   .hero-grid {
-    grid-template-columns: minmax(110px, 0.8fr) minmax(0, 1.2fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "portrait identity"
-      "bio bio"
-      "actions actions"
-      "metrics metrics";
+      "portrait"
+      "identity"
+      "bio"
+      "actions"
+      "metrics";
     align-items: center;
-    gap: 20px 14px;
+    gap: 20px;
   }
 
   .hero-copy {
@@ -2411,11 +2461,8 @@ section[id] {
   }
 
   .hero-lanyard {
-    height: 340px;
-    min-height: 0;
-  }
-
-  .hero-lanyard :deep(.lanyard-mount) {
+    top: -52px;
+    height: clamp(420px, 120vw, 520px);
     min-height: 0;
   }
 
@@ -2431,12 +2478,13 @@ section[id] {
     display: none;
   }
 
-  .tech-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .hero-cta-row .hero-cta-btn {
+    padding: 12px 20px;
+    font-size: 14px;
   }
 
-  .portrait-frame {
-    width: min(300px, 100%);
+  .tech-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .section-shell,
@@ -2455,9 +2503,6 @@ section[id] {
     transition: none !important;
   }
 
-  .btn-3d,
-  .tech-key-3d,
-  .btn-3d-circle,
   .skill-bar-fill {
     transition: none !important;
   }
@@ -2528,25 +2573,6 @@ section[id] {
   background: linear-gradient(90deg, #0277b6 0%, #48cbe4 72%, #cbf0f8 100%);
 }
 
-.btn-3d-sky {
-  background: linear-gradient(180deg, #48cbe4 0%, #0277b6 100%);
-  border-color: #8de0ee;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 6px 0 #034a70,
-    0 12px 24px -4px rgba(2, 119, 182, 0.38);
-}
-
-.btn-3d-ocean {
-  background: linear-gradient(180deg, #0277b6 0%, #03045e 100%);
-  border-color: #48cbe4;
-}
-
-.btn-3d-deep {
-  background: linear-gradient(180deg, #082b40 0%, #03045e 100%);
-  border-color: #27617a;
-}
-
 .band-sub-dark,
 .band-sub-light,
 .case-desc,
@@ -2605,16 +2631,6 @@ section[id] {
   color: #e5f7fc;
 }
 
-.btn-3d-circle {
-  background: linear-gradient(180deg, #15394f 0%, #102f43 100%);
-  border-color: #27617a;
-  color: #cbf0f8;
-  box-shadow:
-    inset 0 1px 0 rgba(203, 240, 248, 0.12),
-    0 5px 0 #04131f,
-    0 10px 18px -6px rgba(0, 0, 0, 0.38);
-}
-
 .carousel-dot-btn {
   background: #27617a;
 }
@@ -2643,12 +2659,6 @@ section[id] {
 .pm-client,
 .pm-desc {
   color: #a9cbd6;
-}
-
-.pm-close-btn {
-  background: #102f43;
-  border-color: #27617a;
-  color: #cbf0f8;
 }
 
 .portfolio-footer {

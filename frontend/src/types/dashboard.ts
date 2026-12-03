@@ -10,6 +10,7 @@ export type NavSectionId =
   | 'messages'
   | 'settings'
   | 'public-portfolio'
+  | 'login'
 
 export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'cancelled'
 export type TaskPriority = 'low' | 'normal' | 'medium' | 'high' | 'urgent'

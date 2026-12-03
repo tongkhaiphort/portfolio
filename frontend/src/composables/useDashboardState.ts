@@ -1,4 +1,6 @@
 import { computed, ref, type Ref } from 'vue'
+import axios from 'axios'
+import { apiClient, fetchCsrfCookie, setAuthToken, setUnauthorizedHandler } from '@/services/api'
 import {
   initialActivityLogs,
   initialCategories,
@@ -37,7 +39,76 @@ import type {
 
 export const WORKSPACE_TODAY_ISO = '2024-10-21'
 
-const activeNav = ref<NavSectionId>('dashboard')
+const AUTH_STORAGE_KEY = 'novaportfolio.auth.v1'
+
+function loadInitialAuth(): { authenticated: boolean; email: string; token: string | null } {
+  if (typeof window === 'undefined') {
+    return { authenticated: false, email: initialProfile.email, token: null }
+  }
+  try {
+    const raw =
+      window.localStorage.getItem(AUTH_STORAGE_KEY) ||
+      window.sessionStorage.getItem(AUTH_STORAGE_KEY)
+    if (!raw) return { authenticated: false, email: initialProfile.email, token: null }
+    const parsed = JSON.parse(raw) as { token?: unknown; email?: unknown }
+    if (typeof parsed.token === 'string' && parsed.token.length > 0) {
+      setAuthToken(parsed.token)
+      return {
+        authenticated: true,
+        email: typeof parsed.email === 'string' && parsed.email ? parsed.email : initialProfile.email,
+        token: parsed.token,
+      }
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return { authenticated: false, email: initialProfile.email, token: null }
+}
+
+function resolveInitialNav(authenticated: boolean): NavSectionId {
+  if (typeof window !== 'undefined') {
+    const path = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/'
+    const hash = window.location.hash.toLowerCase()
+    if (path === '/login' || hash === '#login') {
+      return authenticated ? 'dashboard' : 'login'
+    }
+    if (path === '/admin' || path === '/dashboard' || hash === '#admin' || hash === '#dashboard') {
+      return authenticated ? 'dashboard' : 'login'
+    }
+    if (path === '/portfolio' || hash === '#portfolio') {
+      return 'public-portfolio'
+    }
+  }
+  return 'public-portfolio'
+}
+
+function syncBrowserUrl(section: NavSectionId): void {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return
+  const targetPath =
+    section === 'public-portfolio'
+      ? '/'
+      : section === 'login'
+        ? '/login'
+        : '/admin'
+  const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/'
+  if (currentPath !== targetPath || window.location.hash) {
+    window.history.replaceState(null, '', targetPath)
+  }
+}
+
+const initialAuth = loadInitialAuth()
+const isAuthenticated = ref<boolean>(initialAuth.authenticated)
+const authEmail = ref<string>(initialAuth.email)
+const pendingRedirectNav = ref<NavSectionId | null>(null)
+const backendConnected = ref<boolean>(false)
+const backendLatencyMs = ref<number | null>(null)
+const authMode = ref<'checking' | 'sanctum' | 'offline'>(
+  initialAuth.token?.startsWith('nvp_local_') ? 'offline' : 'checking',
+)
+let sessionVerificationStarted = false
+
+const activeNav = ref<NavSectionId>(resolveInitialNav(initialAuth.authenticated))
+syncBrowserUrl(activeNav.value)
 const isDark = ref(true)
 const sidebarCollapsed = ref(false)
 const mobileMenuOpen = ref(false)
@@ -403,9 +474,345 @@ export function useDashboardState() {
   )
 
   function setNav(section: NavSectionId): void {
+    if (!isAuthenticated.value && section !== 'public-portfolio' && section !== 'login') {
+      pendingRedirectNav.value = section
+      activeNav.value = 'login'
+      mobileMenuOpen.value = false
+      syncBrowserUrl('login')
+      return
+    }
     activeNav.value = section
     mobileMenuOpen.value = false
     selectedSkillId.value = null
+    syncBrowserUrl(section)
+  }
+
+  async function checkBackendHealth(): Promise<boolean> {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    try {
+      const response = await apiClient.get<{ ok?: boolean }>('/test', { timeout: 3500 })
+      const elapsed = Math.max(
+        1,
+        Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0),
+      )
+      backendConnected.value = Boolean(response.data?.ok ?? true)
+      backendLatencyMs.value = elapsed
+      if (!isAuthenticated.value || authMode.value === 'checking') {
+        authMode.value = backendConnected.value ? 'sanctum' : 'offline'
+      }
+      return true
+    } catch {
+      backendConnected.value = false
+      backendLatencyMs.value = null
+      if (!isAuthenticated.value) {
+        authMode.value = 'offline'
+      }
+      return false
+    }
+  }
+
+  async function syncWorkspaceSummary(): Promise<void> {
+    if (!isAuthenticated.value || authMode.value === 'offline') return
+    try {
+      const response = await apiClient.get<{
+        ok?: boolean
+        user?: { email?: string; name?: string }
+        recent_contacts?: ContactMessage[]
+      }>('/workspace/summary', { timeout: 5000 })
+
+      if (response.data?.user?.email) {
+        authEmail.value = response.data.user.email
+      }
+      if (Array.isArray(response.data?.recent_contacts) && response.data.recent_contacts.length > 0) {
+        contacts.value = response.data.recent_contacts
+        persistData(STORAGE_KEYS.contacts, contacts.value)
+      }
+    } catch {
+      // Keep local workspace state if summary sync fails
+    }
+  }
+
+  async function verifySanctumSession(): Promise<void> {
+    if (!isAuthenticated.value) {
+      await checkBackendHealth()
+      return
+    }
+    if (initialAuth.token?.startsWith('nvp_local_')) {
+      authMode.value = 'offline'
+      await checkBackendHealth()
+      return
+    }
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    try {
+      const response = await apiClient.get<{ ok?: boolean; user?: { email?: string } }>(
+        '/sanctum-test',
+        { timeout: 4500 },
+      )
+      backendConnected.value = true
+      backendLatencyMs.value = Math.max(
+        1,
+        Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0),
+      )
+      authMode.value = 'sanctum'
+      if (response.data?.user?.email) {
+        authEmail.value = response.data.user.email
+      }
+      await syncWorkspaceSummary()
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        logout('Session expired. Please sign in again.')
+        return
+      }
+      backendConnected.value = false
+      backendLatencyMs.value = null
+      authMode.value = 'offline'
+    }
+  }
+
+  if (!sessionVerificationStarted && typeof window !== 'undefined') {
+    sessionVerificationStarted = true
+    setUnauthorizedHandler(() => {
+      if (isAuthenticated.value && authMode.value === 'sanctum') {
+        logout('Sanctum session expired. Please sign in again.')
+      }
+    })
+    window.addEventListener('popstate', () => {
+      activeNav.value = resolveInitialNav(isAuthenticated.value)
+    })
+    window.addEventListener('hashchange', () => {
+      activeNav.value = resolveInitialNav(isAuthenticated.value)
+    })
+    void verifySanctumSession()
+  }
+
+  async function login(payload: {
+    email: string
+    password: string
+    remember?: boolean
+  }): Promise<{ ok: boolean; error?: string }> {
+    const email = payload.email.trim().toLowerCase()
+    const password = payload.password
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return { ok: false, error: 'Please enter a valid email address.' }
+    }
+    if (!password || password.length < 6) {
+      return { ok: false, error: 'Password must be at least 6 characters.' }
+    }
+
+    let sessionToken = ''
+    let resolvedEmail = email
+    let authSource = 'Laravel Sanctum'
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
+
+    try {
+      await fetchCsrfCookie().catch(() => {
+        // Bearer token login proceeds even if CSRF preflight is skipped
+      })
+
+      const response = await apiClient.post<{
+        token?: string
+        user?: { email?: string }
+      }>('/login', {
+        email,
+        password,
+        remember: payload.remember !== false,
+        device_name: 'novaportfolio-web',
+      })
+
+      if (!response.data?.token && !response.data?.user) {
+        return { ok: false, error: 'Authentication response was incomplete.' }
+      }
+
+      sessionToken = response.data.token || `cookie_${Date.now().toString(36)}`
+      resolvedEmail = response.data.user?.email || email
+      backendConnected.value = true
+      backendLatencyMs.value = Math.max(
+        1,
+        Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0),
+      )
+      authMode.value = 'sanctum'
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response) {
+        backendConnected.value = true
+        const data = error.response.data as {
+          message?: string
+          errors?: { email?: string[]; password?: string[] }
+        } | undefined
+        const msg =
+          data?.errors?.email?.[0] ||
+          data?.errors?.password?.[0] ||
+          data?.message ||
+          'Invalid workspace email or passphrase.'
+        return { ok: false, error: msg }
+      }
+
+      // Network offline fallback when backend API server is not running
+      const allowedOfflineEmails = new Set([
+        'admin@example.com',
+        initialProfile.email.toLowerCase(),
+        profile.value.email.toLowerCase(),
+      ])
+      if (!allowedOfflineEmails.has(email) || password !== 'admin@123') {
+        return { ok: false, error: 'Invalid workspace email or passphrase.' }
+      }
+      sessionToken = `nvp_local_${Date.now().toString(36)}`
+      authSource = 'Offline fallback'
+      backendConnected.value = false
+      backendLatencyMs.value = null
+      authMode.value = 'offline'
+    }
+
+    const sessionRecord = JSON.stringify({ token: sessionToken, email: resolvedEmail })
+    setAuthToken(sessionToken.startsWith('cookie_') || sessionToken.startsWith('nvp_local_') ? null : sessionToken)
+
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(AUTH_STORAGE_KEY)
+        window.sessionStorage.removeItem(AUTH_STORAGE_KEY)
+        const targetStorage = payload.remember !== false ? window.localStorage : window.sessionStorage
+        targetStorage.setItem(AUTH_STORAGE_KEY, sessionRecord)
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+
+    authEmail.value = resolvedEmail
+    isAuthenticated.value = true
+    const nextSection = pendingRedirectNav.value ?? 'dashboard'
+    pendingRedirectNav.value = null
+    activeNav.value = nextSection
+    syncBrowserUrl(nextSection)
+
+    activityLogs.value.unshift({
+      id: Date.now(),
+      log_name: 'auth',
+      action: 'created',
+      title: `Authenticated (${authSource})`,
+      subtitle: resolvedEmail,
+      created_label: 'Just now',
+    })
+
+    if (authMode.value === 'sanctum') {
+      void syncWorkspaceSummary()
+    }
+
+    const firstName = profile.value.full_name.split(' ')[0] || 'Admin'
+    notify(`Welcome back, ${firstName}`)
+    return { ok: true }
+  }
+
+  function extractApiError(error: unknown, fallback: string): string {
+    if (axios.isAxiosError(error) && error.response) {
+      const data = error.response.data as {
+        message?: string
+        errors?: Record<string, string[]>
+      } | undefined
+      const firstFieldErrors = data?.errors ? Object.values(data.errors)[0] : undefined
+      return firstFieldErrors?.[0] || data?.message || fallback
+    }
+    return fallback
+  }
+
+  async function updateAccountCredentials(payload: {
+    name?: string
+    email: string
+    current_password: string
+    new_password?: string
+    new_password_confirmation?: string
+  }): Promise<{ ok: boolean; message?: string; error?: string }> {
+    const email = payload.email.trim().toLowerCase()
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return { ok: false, error: 'Enter a valid email address.' }
+    }
+    if (!payload.current_password) {
+      return { ok: false, error: 'Current passphrase is required.' }
+    }
+    if (payload.new_password && payload.new_password.length < 6) {
+      return { ok: false, error: 'New passphrase must be at least 6 characters.' }
+    }
+    if (payload.new_password && payload.new_password !== payload.new_password_confirmation) {
+      return { ok: false, error: 'New passphrase confirmation does not match.' }
+    }
+
+    try {
+      const response = await apiClient.put<{
+        ok?: boolean
+        message?: string
+        user?: { name?: string; email?: string }
+      }>('/account/credentials', {
+        name: payload.name?.trim() || undefined,
+        email,
+        current_password: payload.current_password,
+        new_password: payload.new_password || null,
+        new_password_confirmation: payload.new_password_confirmation || null,
+      })
+
+      const nextEmail = response.data?.user?.email || email
+      authEmail.value = nextEmail
+
+      if (typeof window !== 'undefined') {
+        try {
+          for (const store of [window.localStorage, window.sessionStorage]) {
+            const existingRaw = store.getItem(AUTH_STORAGE_KEY)
+            if (existingRaw) {
+              const existing = JSON.parse(existingRaw) as { token?: string }
+              store.setItem(
+                AUTH_STORAGE_KEY,
+                JSON.stringify({ token: existing.token ?? '', email: nextEmail }),
+              )
+            }
+          }
+        } catch {
+          // Ignore storage update errors
+        }
+      }
+
+      notify('Account credentials updated')
+      return {
+        ok: true,
+        message: response.data?.message || 'Account credentials updated successfully.',
+      }
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response) {
+        return {
+          ok: false,
+          error: extractApiError(error, 'Failed to update account credentials.'),
+        }
+      }
+      return {
+        ok: false,
+        error: 'Laravel API server is offline. Start php artisan serve to update credentials.',
+      }
+    }
+  }
+
+  function logout(toastText = 'Signed out of workspace'): void {
+    const authHeader = apiClient.defaults.headers.common.Authorization
+    if (typeof authHeader === 'string' && authHeader && authMode.value === 'sanctum') {
+      void apiClient
+        .post('/logout', undefined, {
+          headers: { Authorization: authHeader },
+        })
+        .catch(() => {
+          // Ignore network/token errors when revoking on backend
+        })
+    }
+    setAuthToken(null)
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(AUTH_STORAGE_KEY)
+        window.sessionStorage.removeItem(AUTH_STORAGE_KEY)
+      } catch {
+        // Ignore storage access errors
+      }
+    }
+    isAuthenticated.value = false
+    pendingRedirectNav.value = null
+    activeNav.value = 'login'
+    mobileMenuOpen.value = false
+    syncBrowserUrl('login')
+    notify(toastText)
   }
 
   function toggleTheme(): void {
@@ -1073,29 +1480,64 @@ export function useDashboardState() {
     const name = payload.name.trim()
     const email = payload.email.trim()
     const subject = payload.subject.trim()
+    const messageBody = payload.message.trim() || 'New portfolio message entry.'
     if (!name || !email || !subject) return
+    const tempId = Date.now()
     contacts.value.unshift({
-      id: Date.now(),
+      id: tempId,
       name,
       email,
       company: payload.company?.trim() || null,
       subject,
-      message: payload.message.trim() || 'New portfolio message entry.',
+      message: messageBody,
       status: payload.status ?? 'unread',
       location: payload.location?.trim() || 'Remote',
       received_label: 'Just now',
     })
     persistData(STORAGE_KEYS.contacts, contacts.value)
     notify(`Added message from ${name}`)
+
+    void apiClient
+      .post<{ contact?: { id?: number } }>('/contacts', {
+        name,
+        email,
+        company: payload.company?.trim() || null,
+        subject,
+        message: messageBody,
+      })
+      .then((res) => {
+        backendConnected.value = true
+        const serverId = res.data?.contact?.id
+        if (typeof serverId === 'number') {
+          const entry = contacts.value.find((c) => c.id === tempId)
+          if (entry) {
+            entry.id = serverId
+            persistData(STORAGE_KEYS.contacts, contacts.value)
+          }
+        }
+      })
+      .catch(() => {
+        // Keep local message if backend is offline
+      })
   }
 
   function updateContactMessage(id: number, patch: Partial<ContactMessage>): void {
     updateListItem(contacts, STORAGE_KEYS.contacts, id, patch, 'Message updated')
+    if (isAuthenticated.value && authMode.value === 'sanctum' && patch.status) {
+      void apiClient.patch(`/contacts/${id}`, { status: patch.status }).catch(() => {
+        // Ignore if local mock contact does not exist in backend DB
+      })
+    }
   }
 
   function deleteContactMessage(id: number): void {
     const target = contacts.value.find((c) => c.id === id)
     deleteListItem(contacts, STORAGE_KEYS.contacts, id, target ? `Deleted message from ${target.name}` : 'Message deleted')
+    if (isAuthenticated.value && authMode.value === 'sanctum') {
+      void apiClient.delete(`/contacts/${id}`).catch(() => {
+        // Ignore if local mock contact does not exist in backend DB
+      })
+    }
   }
 
   function markContactRead(id: number): void {
@@ -1103,6 +1545,11 @@ export function useDashboardState() {
     if (item && item.status === 'unread') {
       item.status = 'read'
       persistData(STORAGE_KEYS.contacts, contacts.value)
+      if (isAuthenticated.value && authMode.value === 'sanctum') {
+        void apiClient.patch(`/contacts/${id}`, { status: 'read' }).catch(() => {
+          // Ignore if local mock contact does not exist in backend DB
+        })
+      }
     }
   }
 
@@ -1153,6 +1600,11 @@ export function useDashboardState() {
   }
 
   return {
+    isAuthenticated,
+    authEmail,
+    backendConnected,
+    backendLatencyMs,
+    authMode,
     activeNav,
     isDark,
     sidebarCollapsed,
@@ -1200,6 +1652,11 @@ export function useDashboardState() {
     unreadMessagesCount,
     featuredProject,
     setNav,
+    checkBackendHealth,
+    syncWorkspaceSummary,
+    login,
+    updateAccountCredentials,
+    logout,
     toggleTheme,
     toggleTaskDone,
     toggleSubtask,

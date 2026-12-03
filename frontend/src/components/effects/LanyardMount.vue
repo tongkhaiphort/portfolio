@@ -1,7 +1,7 @@
-<script setup>
+<script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createElement } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import Lanyard from './Lanyard.jsx'
 import './Lanyard.css'
 
@@ -28,8 +28,8 @@ const props = defineProps({
   intro: { type: Boolean, default: true },
 })
 
-const host = ref(null)
-let root = null
+const host = ref<HTMLElement | null>(null)
+let root: Root | null = null
 
 function renderLanyard() {
   if (!root) return

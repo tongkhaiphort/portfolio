@@ -12,6 +12,8 @@ import CrudEntityModal, {
 
 const {
   activeNav,
+  authEmail,
+  authMode,
   projects,
   skills,
   selectedSkillId,
@@ -31,7 +33,41 @@ const {
   deleteContactMessage,
   markContactRead,
   toggleSetting,
+  updateAccountCredentials,
 } = useDashboardState()
+
+const credEmail = ref(authEmail.value)
+const credCurrentPassword = ref('')
+const credNewPassword = ref('')
+const credConfirmPassword = ref('')
+const credSaving = ref(false)
+const credError = ref('')
+const credSuccess = ref('')
+
+async function saveCredentials(): Promise<void> {
+  if (credSaving.value) return
+  credError.value = ''
+  credSuccess.value = ''
+  credSaving.value = true
+  try {
+    const result = await updateAccountCredentials({
+      email: credEmail.value,
+      current_password: credCurrentPassword.value,
+      new_password: credNewPassword.value || undefined,
+      new_password_confirmation: credConfirmPassword.value || undefined,
+    })
+    if (!result.ok) {
+      credError.value = result.error || 'Could not update credentials.'
+      return
+    }
+    credCurrentPassword.value = ''
+    credNewPassword.value = ''
+    credConfirmPassword.value = ''
+    credSuccess.value = result.message || 'Account email and passphrase updated.'
+  } finally {
+    credSaving.value = false
+  }
+}
 
 const modalTarget = ref<CrudModalTarget | null>(null)
 const pendingDeleteKey = ref<string | null>(null)
@@ -626,6 +662,48 @@ function formatProjectStatus(status: Project['status']): string {
           <span v-else class="ticket-code">{{ item.value }}</span>
         </div>
       </div>
+
+      <div class="card panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="row-title">Account Security · Email &amp; Password Reset</h2>
+            <p class="row-meta">
+              Update your Laravel Sanctum login email or passphrase ({{ authMode === 'sanctum' ? 'Connected to Sanctum' : 'API offline' }}).
+            </p>
+          </div>
+          <span class="ticket-code">{{ authEmail }}</span>
+        </div>
+
+        <form class="sec-form" @submit.prevent="saveCredentials">
+          <div class="sec-grid">
+            <label class="sec-field">
+              <span>Login Email</span>
+              <input v-model="credEmail" type="email" required placeholder="tongkhaiphort@gmail.com" />
+            </label>
+            <label class="sec-field">
+              <span>Current Passphrase</span>
+              <input v-model="credCurrentPassword" type="password" required placeholder="Required to confirm changes" />
+            </label>
+            <label class="sec-field">
+              <span>New Passphrase (optional)</span>
+              <input v-model="credNewPassword" type="password" placeholder="Leave blank to keep current" />
+            </label>
+            <label class="sec-field">
+              <span>Confirm New Passphrase</span>
+              <input v-model="credConfirmPassword" type="password" placeholder="Re-enter new passphrase" />
+            </label>
+          </div>
+
+          <p v-if="credError" class="sec-msg err">{{ credError }}</p>
+          <p v-if="credSuccess" class="sec-msg ok">{{ credSuccess }}</p>
+
+          <div class="sec-actions">
+            <button type="submit" class="btn btn-primary" :disabled="credSaving">
+              {{ credSaving ? 'Updating...' : 'Update Email & Password' }}
+            </button>
+          </div>
+        </form>
+      </div>
     </template>
   </div>
 
@@ -1112,5 +1190,63 @@ function formatProjectStatus(status: Project['status']): string {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--accent-text);
+}
+
+.sec-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.sec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sec-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sec-field input {
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.sec-msg {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sec-msg.err {
+  color: var(--danger-text);
+}
+
+.sec-msg.ok {
+  color: var(--success-text);
+}
+
+.sec-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 720px) {
+  .sec-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

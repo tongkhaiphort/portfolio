@@ -2,8 +2,9 @@
 import { ref } from 'vue'
 import { useDashboardState } from '@/composables/useDashboardState'
 import AppIcon, { type IconName } from '@/components/icons/AppIcon.vue'
+import MagicBentoCard from '@/components/effects/MagicBentoCard.vue'
 
-const { activityLogs } = useDashboardState()
+const { activityLogs, isDark, backendConnected, backendLatencyMs, authMode } = useDashboardState()
 const showAll = ref(false)
 
 function iconForAction(action: string): IconName {
@@ -16,65 +17,76 @@ function iconForAction(action: string): IconName {
 
 <template>
   <div class="stream-stack">
-    <section class="card stream-card">
-      <div class="stream-header">
-        <div class="header-left">
-          <AppIcon name="history" :size="15" class="header-icon" />
-          <h2 class="card-title">Activity Stream</h2>
+    <MagicBentoCard tag="section" :radius="18" :enable-stars="isDark" class="stream-bento-card">
+      <div class="card stream-card">
+        <div class="stream-header">
+          <div class="header-left">
+            <AppIcon name="history" :size="15" class="header-icon" />
+            <h2 class="card-title">Activity Stream</h2>
+          </div>
+
+          <button type="button" class="view-all-btn" @click="showAll = !showAll">
+            {{ showAll ? 'Show less' : 'View all' }}
+          </button>
         </div>
 
-        <button type="button" class="view-all-btn" @click="showAll = !showAll">
-          {{ showAll ? 'Show less' : 'View all' }}
-        </button>
-      </div>
+        <div class="stream-list">
+          <div
+            v-for="item in showAll ? activityLogs : activityLogs.slice(0, 3)"
+            :key="item.id"
+            class="stream-item"
+          >
+            <span class="stream-node" :class="`action-${item.action}`">
+              <AppIcon :name="iconForAction(item.action)" :size="12" />
+            </span>
 
-      <div class="stream-list">
-        <div
-          v-for="item in showAll ? activityLogs : activityLogs.slice(0, 3)"
-          :key="item.id"
-          class="stream-item"
-        >
-          <span class="stream-node" :class="`action-${item.action}`">
-            <AppIcon :name="iconForAction(item.action)" :size="12" />
-          </span>
-
-          <div class="stream-content">
-            <div class="stream-title">
-              {{ item.title }}
-              <code v-if="item.highlight_code" class="commit-chip mono">{{ item.highlight_code }}</code>
-              <span v-if="item.highlight_code"> {{ item.subtitle }}</span>
-            </div>
-            <div class="stream-sub">
-              {{ item.highlight_code ? item.created_label : item.subtitle }}
+            <div class="stream-content">
+              <div class="stream-title">
+                {{ item.title }}
+                <code v-if="item.highlight_code" class="commit-chip mono">{{ item.highlight_code }}</code>
+                <span v-if="item.highlight_code"> {{ item.subtitle }}</span>
+              </div>
+              <div class="stream-sub">
+                {{ item.highlight_code ? item.created_label : item.subtitle }}
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </section>
+    </MagicBentoCard>
 
-    <section class="card system-bar">
-      <div class="sys-item">
-        <span class="sys-dot green" />
-        <span class="sys-label">Laravel REST API</span>
-        <span class="sys-meta mono">(24ms)</span>
+    <MagicBentoCard tag="section" :radius="15" :enable-stars="isDark" class="system-bento-card">
+      <div class="card system-bar">
+        <div class="sys-item">
+          <span class="sys-dot" :class="backendConnected ? 'green' : 'muted'" />
+          <span class="sys-label">Laravel REST API</span>
+          <span class="sys-meta mono">
+            {{ backendConnected ? `(${backendLatencyMs ?? 18}ms)` : '(offline)' }}
+          </span>
+        </div>
+        <div class="sys-item">
+          <span class="sys-dot" :class="authMode === 'sanctum' ? 'green' : 'muted'" />
+          <span class="sys-label">{{ authMode === 'sanctum' ? 'Sanctum Connected' : 'Local Fallback' }}</span>
+        </div>
+        <div class="sys-item">
+          <span class="sys-dot muted" />
+          <span class="sys-label">Vite Proxy Active</span>
+        </div>
       </div>
-      <div class="sys-item">
-        <span class="sys-dot green" />
-        <span class="sys-label">DB Synced</span>
-      </div>
-      <div class="sys-item">
-        <span class="sys-dot muted" />
-        <span class="sys-label">Storage 42%</span>
-      </div>
-    </section>
+    </MagicBentoCard>
   </div>
 </template>
 
 <style scoped>
 .stream-stack {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+}
+
+.stream-bento-card {
+  flex: 1;
 }
 
 .stream-card {

@@ -12,9 +12,23 @@ import TodoView from '@/components/views/TodoView.vue'
 import CalendarView from '@/components/views/CalendarView.vue'
 import WorkspaceViews from '@/components/views/WorkspaceViews.vue'
 import PublicPortfolioView from '@/components/views/PublicPortfolioView.vue'
+import LoginView from '@/components/views/LoginView.vue'
+import MagicBentoStage from '@/components/effects/MagicBentoStage.vue'
+import MagicBentoCard from '@/components/effects/MagicBentoCard.vue'
 
-const { activeNav, profile, createModalMode, toastMessage, setNav, notify, pauseToast, resumeToast, dismissToast } =
-  useDashboardState()
+const {
+  isAuthenticated,
+  activeNav,
+  isDark,
+  profile,
+  createModalMode,
+  toastMessage,
+  setNav,
+  notify,
+  pauseToast,
+  resumeToast,
+  dismissToast,
+} = useDashboardState()
 
 function shareSnapshot(): void {
   notify('Copied dashboard snapshot link')
@@ -24,6 +38,8 @@ function shareSnapshot(): void {
 <template>
   <PublicPortfolioView v-if="activeNav === 'public-portfolio'" />
 
+  <LoginView v-else-if="activeNav === 'login' || !isAuthenticated" />
+
   <div v-else class="app-shell">
     <AppSidebar />
 
@@ -31,67 +47,82 @@ function shareSnapshot(): void {
       <AppTopbar />
 
       <main class="page-content">
-        <template v-if="activeNav === 'dashboard'">
-          <div class="greeting-bar sky-hero">
-            <div class="greeting-copy">
-              <span class="greeting-eyebrow">WORKSPACE OVERVIEW · LIVE SYNC</span>
-              <h1 class="greeting-title">
-                Welcome back, {{ profile.full_name.split(' ')[0] }} <span aria-hidden="true">👋</span>
-              </h1>
+        <MagicBentoStage
+          v-if="activeNav === 'dashboard'"
+          :theme="isDark ? 'dark' : 'light'"
+          :glow-color="isDark ? '#38bdf8' : '#0284c7'"
+          :enable-scroll-light="true"
+          :enable-border-glow="true"
+          :enable-spotlight="true"
+          :click-effect="true"
+          :spotlight-radius="340"
+          :scroll-light-radius="480"
+        >
+          <MagicBentoCard :radius="18" :enable-stars="isDark" glow-color="#93e6fb" class="hero-bento-card">
+            <div class="greeting-bar sky-hero">
+              <div class="greeting-copy">
+                <span class="greeting-eyebrow">WORKSPACE OVERVIEW · LIVE SYNC</span>
+                <h1 class="greeting-title">
+                  Welcome back, {{ profile.full_name.split(' ')[0] }} <span aria-hidden="true">👋</span>
+                </h1>
+              </div>
+
+              <div class="quick-actions">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  @click="createModalMode = 'task'"
+                >
+                  <AppIcon name="plus" :size="14" />
+                  <span>New Task</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn"
+                  @click="createModalMode = 'project'"
+                >
+                  <AppIcon name="plus" :size="14" />
+                  <span>Add Project</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn"
+                  @click="setNav('public-portfolio')"
+                >
+                  <AppIcon name="external-link" :size="13" />
+                  <span>View Live Site</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn btn-icon"
+                  title="Share workspace snapshot"
+                  @click="shareSnapshot"
+                >
+                  <AppIcon name="upload" :size="14" />
+                </button>
+              </div>
             </div>
-
-            <div class="quick-actions">
-              <button
-                type="button"
-                class="btn btn-primary"
-                @click="createModalMode = 'task'"
-              >
-                <AppIcon name="plus" :size="14" />
-                <span>New Task</span>
-              </button>
-
-              <button
-                type="button"
-                class="btn"
-                @click="createModalMode = 'project'"
-              >
-                <AppIcon name="plus" :size="14" />
-                <span>Add Project</span>
-              </button>
-
-              <button
-                type="button"
-                class="btn"
-                @click="setNav('public-portfolio')"
-              >
-                <AppIcon name="external-link" :size="13" />
-                <span>View Live Site</span>
-              </button>
-
-              <button
-                type="button"
-                class="btn btn-icon"
-                title="Share workspace snapshot"
-                @click="shareSnapshot"
-              >
-                <AppIcon name="upload" :size="14" />
-              </button>
-            </div>
-          </div>
+          </MagicBentoCard>
 
           <KpiRow />
 
-          <div class="dashboard-split">
-            <div class="left-column">
+          <div class="bento-grid">
+            <MagicBentoCard :radius="18" :enable-stars="isDark" class="bento-work">
               <WorkActivityCard />
-              <PriorityQueueCard />
-            </div>
+            </MagicBentoCard>
 
-            <div class="right-column">
+            <MagicBentoCard :radius="18" :enable-stars="isDark" class="bento-priority">
+              <PriorityQueueCard />
+            </MagicBentoCard>
+
+            <div class="bento-stream">
               <ActivityStreamCard />
             </div>
           </div>
-        </template>
+        </MagicBentoStage>
 
         <TodoView v-else-if="activeNav === 'todos'" />
         <CalendarView v-else-if="activeNav === 'calendar'" />
@@ -154,18 +185,17 @@ function shareSnapshot(): void {
 
 .sky-hero {
   background: linear-gradient(125deg, #03045e 0%, #0277b6 52%, #48cbe4 100%);
-  border: 1px solid rgba(203, 240, 248, 0.35);
-  border-radius: 16px;
+  border-radius: inherit;
   padding: 18px 22px;
   color: #ffffff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    0 12px 28px -10px rgba(3, 20, 33, 0.42);
 }
 
 :root[data-theme='dark'] .sky-hero {
   background: linear-gradient(125deg, #03045e 0%, #063e65 56%, #0277b6 100%);
-  border-color: rgba(72, 203, 228, 0.35);
+}
+
+.hero-bento-card :deep(.mb-stage-card__body) {
+  border-radius: inherit;
 }
 
 .greeting-copy {
@@ -242,18 +272,21 @@ function shareSnapshot(): void {
   flex-wrap: wrap;
 }
 
-.dashboard-split {
+.bento-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.92fr) minmax(300px, 1fr);
-  gap: 16px;
-  align-items: start;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
 }
 
-.left-column,
-.right-column {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+.bento-work,
+.bento-priority {
+  grid-column: span 8;
+}
+
+.bento-stream {
+  grid-column: span 4;
+  grid-row: span 2;
   min-width: 0;
 }
 
@@ -314,8 +347,18 @@ function shareSnapshot(): void {
 }
 
 @media (max-width: 1120px) {
-  .dashboard-split {
-    grid-template-columns: 1fr;
+  .bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bento-work,
+  .bento-priority,
+  .bento-stream {
+    grid-column: span 2;
+  }
+
+  .bento-stream {
+    grid-row: auto;
   }
 }
 

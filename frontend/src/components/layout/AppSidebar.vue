@@ -19,7 +19,7 @@ const {
   pendingTodosCount,
   unreadMessagesCount,
   setNav,
-  notify,
+  logout,
 } = useDashboardState()
 
 const workspaceItems = computed<NavItem[]>(() => [
@@ -150,8 +150,9 @@ const systemItems: NavItem[] = [
           v-if="!sidebarCollapsed"
           type="button"
           class="logout-btn"
-          title="Session options"
-          @click="notify('Signed in as ' + profile.email)"
+          title="Sign out"
+          aria-label="Sign out"
+          @click="logout()"
         >
           <AppIcon name="logout" :size="15" />
         </button>
