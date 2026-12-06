@@ -429,14 +429,14 @@ onUnmounted(() => {
           <div class="hero-grid">
             <div class="hero-copy scroll-reveal is-visible">
               <div class="hero-identity">
-                <span class="hero-live-pill">
+                <span class="hero-live-pill hero-anim" style="--d: 0.05s">
                   <span class="live-dot" />
                   <span>Open to new projects</span>
                 </span>
 
-                <span class="hero-eyebrow">Hello, I'm</span>
+                <span class="hero-eyebrow hero-anim" style="--d: 0.18s">Hello, I'm</span>
 
-                <div class="hero-name-stage">
+                <div class="hero-name-stage hero-anim hero-anim-fade" style="--d: 0.28s">
                   <h1 class="sr-only">{{ profile.full_name }}</h1>
                   <TechText
                     :text="profile.full_name"
@@ -463,14 +463,14 @@ onUnmounted(() => {
                   />
                 </div>
 
-                <p class="hero-role">
+                <p class="hero-role hero-anim" style="--d: 0.55s">
                   <span class="hero-role-primary">{{ heroRoleParts.primary }}</span>
                   <span v-if="heroRoleParts.secondary" class="hero-role-secondary">
                     {{ ' ' + heroRoleParts.secondary }}
                   </span>
                 </p>
 
-                <p class="hero-edu-line">
+                <p class="hero-edu-line hero-anim" style="--d: 0.68s">
                   <AppIcon name="graduation" :size="16" class="hero-edu-icon" />
                   <span>{{ heroEducationValue }}</span>
                 </p>
@@ -490,7 +490,7 @@ onUnmounted(() => {
                 class-name="hero-bio"
               />
 
-              <div class="hero-cta-row">
+              <div class="hero-cta-row hero-anim" style="--d: 0.9s">
                 <SpecularButton
                   size="lg"
                   :radius="14"
@@ -539,12 +539,13 @@ onUnmounted(() => {
 
               <div v-if="heroSocialLinks.length" class="hero-social-pills" aria-label="Direct social and contact links">
                 <a
-                  v-for="item in heroSocialLinks"
+                  v-for="(item, sIdx) in heroSocialLinks"
                   :key="item.label"
                   :href="item.href"
                   :target="item.external ? '_blank' : undefined"
                   :rel="item.external ? 'noopener noreferrer' : undefined"
-                  class="hero-social-pill"
+                  class="hero-social-pill hero-anim hero-anim-pop"
+                  :style="{ '--d': `${1.05 + sIdx * 0.08}s` }"
                 >
                   <SocialBrandIcon :name="item.icon" :size="15" />
                   <span>{{ item.label }}</span>
@@ -556,17 +557,17 @@ onUnmounted(() => {
           </div>
 
           <!-- React Bits LogoLoop Tech Strip -->
-          <div class="tech-strip scroll-reveal delay-2 is-visible">
+          <div class="tech-strip hero-anim" style="--d: 1.4s">
             <LogoLoopMount
-              :speed="45"
+              :speed="52"
               direction="left"
               :logo-height="14"
               :gap="12"
-              :hover-speed="0"
+              :pause-on-hover="false"
               :fade-out="true"
               :fade-out-width="0.22"
               :scale-on-hover="false"
-              :scroll-boost="0.2"
+              :scroll-boost="0.25"
               :draggable="true"
               labels="none"
               aria-label="Technologies I work with"
@@ -794,18 +795,18 @@ onUnmounted(() => {
   position: relative;
   background: #14335e;
   color: #ffffff;
-  padding: 80px 0;
+  padding: 58px 0;
   overflow: hidden;
 }
 
 .hero-band {
-  padding-top: 76px;
+  padding: 76px 0 0;
 }
 
 .band-light {
   background: #eaf5fe;
   color: #0f2942;
-  padding: 80px 0;
+  padding: 58px 0;
 }
 
 section[id] {
@@ -858,6 +859,7 @@ section[id] {
   filter: blur(80px);
   opacity: 0.36;
   z-index: 1;
+  will-change: transform, opacity;
 }
 
 .glow-left {
@@ -866,6 +868,7 @@ section[id] {
   top: 60px;
   left: -120px;
   background: #0ea5e9;
+  animation: heroOrbDriftA 16s ease-in-out infinite alternate;
 }
 
 .glow-right {
@@ -874,6 +877,106 @@ section[id] {
   top: 120px;
   right: -120px;
   background: #38bdf8;
+  animation: heroOrbDriftB 19s ease-in-out infinite alternate;
+}
+
+/* HOME HERO ANIMATIONS */
+.hero-anim {
+  animation: heroRise 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0s);
+}
+
+.hero-anim-fade {
+  animation-name: heroFade;
+}
+
+.hero-anim-pop {
+  animation-name: heroPop;
+  animation-duration: 0.6s;
+}
+
+@keyframes heroRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes heroFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes heroPop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes heroOrbDriftA {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translate3d(90px, 50px, 0) scale(1.12);
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(30px, 120px, 0) scale(0.95);
+    opacity: 0.32;
+  }
+}
+
+@keyframes heroOrbDriftB {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.34;
+  }
+  50% {
+    transform: translate3d(-110px, -40px, 0) scale(1.1);
+    opacity: 0.44;
+  }
+  100% {
+    transform: translate3d(-40px, 70px, 0) scale(0.92);
+    opacity: 0.3;
+  }
+}
+
+@keyframes heroLivePing {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  80%,
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+@keyframes heroRoleShimmer {
+  0% {
+    background-position: 200% 50%;
+  }
+  100% {
+    background-position: -200% 50%;
+  }
 }
 
 /* Fixed Navigation Bar (remains anchored while scrolling down) */
@@ -979,10 +1082,10 @@ section[id] {
 
 /* HERO SECTION */
 .hero-content {
-  padding: 64px 0 72px;
+  padding: 46px 0 36px;
   display: flex;
   flex-direction: column;
-  gap: 56px;
+  gap: 38px;
 }
 
 .hero-grid {
@@ -1032,11 +1135,21 @@ section[id] {
 }
 
 .live-dot {
+  position: relative;
   width: 7px;
   height: 7px;
   border-radius: 999px;
   background: #34d399;
   box-shadow: 0 0 10px #34d399;
+}
+
+.live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #34d399;
+  animation: heroLivePing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
 .sr-only {
@@ -1081,6 +1194,22 @@ section[id] {
 .hero-role-secondary {
   font-weight: 500;
   color: #a9cbd6;
+}
+
+.hero-role-primary {
+  background: linear-gradient(
+    100deg,
+    #ffffff 0%,
+    #ffffff 40%,
+    #9ce3ef 50%,
+    #ffffff 60%,
+    #ffffff 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: heroRoleShimmer 5s linear 1.6s infinite;
 }
 
 .hero-edu-line {
@@ -1168,6 +1297,7 @@ section[id] {
   inset: 0;
   z-index: 4;
   pointer-events: none;
+  animation: heroFade 1.1s ease-out 0.35s both;
 }
 
 .hero-lanyard-stage :deep(.lanyard-mount),
@@ -1220,7 +1350,7 @@ section[id] {
 .section-head-center {
   text-align: center;
   max-width: 640px;
-  margin: 0 auto 56px;
+  margin: 0 auto 36px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1543,12 +1673,12 @@ section[id] {
   }
 
   .hero-band {
-    padding-top: 76px;
+    padding: 72px 0 0;
   }
 
   .hero-content {
-    padding: 26px 0 56px;
-    gap: 36px;
+    padding: 18px 0 24px;
+    gap: 24px;
   }
 }
 
@@ -1638,6 +1768,14 @@ section[id] {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
+  }
+
+  .hero-anim,
+  .ambient-glow,
+  .live-dot::after,
+  .hero-role-primary,
+  .hero-lanyard-stage {
+    animation: none !important;
   }
 }
 

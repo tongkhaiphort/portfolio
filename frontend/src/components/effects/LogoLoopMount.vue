@@ -32,12 +32,13 @@ const props = withDefaults(
     className?: string
   }>(),
   {
-    speed: 45,
+    speed: 52,
     direction: 'left',
     width: '100%',
     logoHeight: 14,
     gap: 12,
-    hoverSpeed: 0,
+    pauseOnHover: false,
+    hoverSpeed: undefined,
     fadeOut: true,
     fadeOutWidth: 0.22,
     scaleOnHover: false,

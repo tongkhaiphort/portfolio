@@ -99,27 +99,26 @@ export const ABOUT_HIGHLIGHTS: HighlightMetric[] = [
 ]
 
 export const ABOUT_NARRATIVE: string[] = [
-  'I am Phort Tong Khai, a Year 2 Management Information Systems (MIS) student at SETEC Institute with a strong interest in backend development. My programming journey started with C++, Object-Oriented Programming (OOP), algorithms, computer networking, and Python (Flask) at ETEC, and I have expanded my experience through hands-on projects, a frontend developer internship, and specialized backend training using Java, Spring Boot, PHP, Laravel, and C#.',
-  'I enjoy designing relational databases, developing RESTful APIs, implementing authentication and authorization, and organizing business logic into clean, maintainable code. I focus on building reliable applications with proper validation, structured architecture, and clear error handling.',
-  'Alongside backend development, I work with Vue.js, JavaScript, Tailwind CSS, Bootstrap, HTML, and CSS—supported by UI/UX design skills in Figma, Adobe XD, Photoshop, Illustrator, and InDesign—to build responsive user interfaces and integrate them seamlessly with backend services. This allows me to understand and execute the full development lifecycle, from database schema design to user experience.',
-  'Currently, I am advancing my skills through a Java & Spring Boot Backend Scholarship while strengthening my knowledge in backend architecture, API testing with Postman, PostgreSQL database optimization, and scalable system design. My goal is to become a skilled backend developer by continuously learning, solving practical problems, and building applications that people can rely on.',
+  'I am Phort Tong Khai, a Year 2 MIS student at SETEC Institute focused on backend engineering. Starting from computer science fundamentals in C++, OOP, networking, and Python (Flask) at ETEC, I have grown through hands-on projects, a frontend internship at KRU IT Solution, and specialized training in Java, Spring Boot, PHP, Laravel, and C#.',
+  'I specialize in designing normalized PostgreSQL and MySQL databases, building secure RESTful APIs with role-based authentication, and pairing them with responsive Vue.js interfaces and Figma/Adobe UI craft across the full development lifecycle.',
+  'Currently advancing through a Java & Spring Boot Backend Scholarship, I am honing system architecture, API testing with Postman, and database optimization to deliver reliable software built to scale.',
 ]
 
 export const QUICK_INFO_ITEMS: QuickInfoRow[] = [
   { label: 'Name', value: 'Phort Tong Khai' },
   { label: 'Based in', value: 'Cambodia' },
-  { label: 'Education', value: 'Year 2, Management Information Systems (MIS) — SETEC Institute' },
+  { label: 'Education', value: 'Year 2 MIS — SETEC Institute' },
   {
     label: 'Specialization',
-    value: 'RESTful APIs, relational database design, authentication, and backend development (Java Spring Boot & PHP Laravel)',
+    value: 'Java Spring Boot, PHP Laravel, REST APIs & SQL',
   },
   {
     label: 'Currently Improving',
-    value: 'Java Spring Boot architecture, API testing (Postman), PostgreSQL optimization, and scalable backend patterns',
+    value: 'Spring Boot architecture, Postman testing & PostgreSQL tuning',
   },
   {
     label: 'Availability',
-    value: 'Open to backend or full-stack internships and junior developer opportunities',
+    value: 'Open to backend & full-stack opportunities',
     highlight: true,
   },
 ]

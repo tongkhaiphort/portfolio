@@ -635,8 +635,8 @@ const createEngine = (root, track, config, setLayout) => {
   };
 
   const onEnter = e => {
-    st.hovered = true;
     if (e.pointerType !== 'touch') {
+      st.hovered = true;
       st.pointerInside = true;
       st.pointer = local(e);
     }
@@ -841,7 +841,7 @@ const createEngine = (root, track, config, setLayout) => {
         st.visible = entry.isIntersecting;
         if (st.visible) wake();
       },
-      { threshold: 0.1 }
+      { threshold: 0 }
     );
     intersection.observe(root);
   }

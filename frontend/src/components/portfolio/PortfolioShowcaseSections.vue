@@ -201,11 +201,6 @@ onUnmounted(() => {
           </div>
         </article>
       </div>
-
-      <p class="stack-attribution mono">
-        Brand SVG icons powered by
-        <a href="https://thesvg.org/" target="_blank" rel="noopener noreferrer">thesvg.org</a>
-      </p>
     </div>
   </section>
 
@@ -488,14 +483,14 @@ onUnmounted(() => {
 .band-dark {
   background: #061827;
   color: #e5f7fc;
-  padding: 84px 0;
+  padding: 58px 0;
   border-top: 1px solid rgba(72, 203, 228, 0.18);
 }
 
 .band-light {
   background: #0a2334;
   color: #e5f7fc;
-  padding: 84px 0;
+  padding: 58px 0;
   border-top: 1px solid rgba(72, 203, 228, 0.18);
 }
 
@@ -512,11 +507,11 @@ section[id] {
 .section-head-left {
   text-align: left;
   max-width: 760px;
-  margin: 0 0 44px;
+  margin: 0 0 32px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
 }
 
 .band-kicker-sky {
@@ -949,23 +944,6 @@ section[id] {
   font-size: 11px;
   color: #8bb5c3;
   line-height: 1.4;
-}
-
-.stack-attribution {
-  margin-top: 20px;
-  text-align: center;
-  font-size: 11.5px;
-  color: #7898a7;
-}
-
-.stack-attribution a {
-  color: #48cbe4;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.stack-attribution a:hover {
-  color: #cbf0f8;
 }
 
 /* DEVELOPMENT JOURNEY TIMELINE */
@@ -1534,7 +1512,7 @@ section[id] {
 @media (max-width: 600px) {
   .band-dark,
   .band-light {
-    padding: 62px 0;
+    padding: 42px 0;
   }
 
   .section-shell-narrow {
