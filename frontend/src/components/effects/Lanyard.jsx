@@ -722,6 +722,8 @@ const Lanyard = ({
   breeze = 0.5,
   interactive = true,
   intro = true,
+  passThrough = false,
+  scrollReactive = false,
   className = '',
   style
 }) => {
@@ -749,7 +751,9 @@ const Lanyard = ({
     elasticity,
     breeze,
     interactive,
-    intro
+    intro,
+    passThrough,
+    scrollReactive
   };
 
   useEffect(() => {
@@ -779,7 +783,7 @@ const Lanyard = ({
     const scene = new THREE.Scene();
     const environment = buildEnvironment(renderer);
     scene.environment = environment.texture;
-    const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200);
+    const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 80);
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.6);
     keyLight.position.set(-2.5, 4, 6);
     const fillLight = new THREE.DirectionalLight(0xffffff, 0.35);
@@ -818,12 +822,18 @@ const Lanyard = ({
     const frontMaterial = new THREE.MeshPhysicalMaterial({
       map: frontTexture,
       normalMap: grain,
-      normalScale: new THREE.Vector2(0.06, 0.06)
+      normalScale: new THREE.Vector2(0.06, 0.06),
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4
     });
     const backMaterial = new THREE.MeshPhysicalMaterial({
       map: backTexture,
       normalMap: grain,
-      normalScale: new THREE.Vector2(0.06, 0.06)
+      normalScale: new THREE.Vector2(0.06, 0.06),
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4
     });
     frontMaterial.onBeforeCompile = injectFoil;
     backMaterial.onBeforeCompile = injectFoil;
@@ -892,8 +902,6 @@ const Lanyard = ({
         frontCanvas.height = height;
         backCanvas.width = width;
         backCanvas.height = height;
-        frontTexture.dispose();
-        backTexture.dispose();
       }
       paintFace(frontCanvas, images.front, color, s.imageFit);
       paintFace(backCanvas, images.back || images.front, color, s.imageFit);
@@ -906,7 +914,6 @@ const Lanyard = ({
       const s = settingsRef.current;
       tileRatio = paintStrap(strapCanvas, images.strap, parseColor(s.strapColor, [0.07, 0.07, 0.07]));
       weave.repeat.set(2, 2 * tileRatio);
-      strapTexture.dispose();
       strapTexture.needsUpdate = true;
       start();
     };
@@ -915,7 +922,7 @@ const Lanyard = ({
       const s = settingsRef.current;
       const aspect = view.width / view.height;
       let viewHeight = layout.height / clamp(s.size, 0.15, 0.9);
-      const minimumWidth = layout.width / 0.72;
+      const minimumWidth = layout.width / 0.8;
       if (viewHeight * aspect < minimumWidth) viewHeight = minimumWidth / aspect;
       const viewWidth = viewHeight * aspect;
       camera.aspect = aspect;
@@ -926,9 +933,13 @@ const Lanyard = ({
       foilUniforms.foilKey.value.set(-2.5, 4, 6).normalize().transformDirection(camera.matrixWorldInverse);
       foilUniforms.foilFill.value.set(3, -1, 4).normalize().transformDirection(camera.matrixWorldInverse);
       foilUniforms.foilTop.value.set(0.5, 4.5, 8).normalize().transformDirection(camera.matrixWorldInverse);
-      const anchorX = ((ANCHORS[s.anchor] ?? 0.5) - 0.5) * viewWidth;
+      const anchorFraction =
+        typeof s.anchor === 'number' && Number.isFinite(s.anchor)
+          ? clamp(s.anchor, 0.05, 0.95)
+          : (ANCHORS[s.anchor] ?? 0.5);
+      const anchorX = (anchorFraction - 0.5) * viewWidth;
       const anchorY = viewHeight / 2 + 0.2;
-      const cardTop = viewHeight / 2 - viewHeight * mix(0.12, 0.42, clamp(s.strapLength, 0, 1));
+      const cardTop = viewHeight / 2 - viewHeight * mix(0.08, 0.44, clamp(s.strapLength, 0, 1));
       const hangTop = cardTop + (layout.hangY - layout.height / 2);
       sim.anchor.set(anchorX, anchorY, 0);
       configureSimulation(sim, layout, anchorY - hangTop);
@@ -948,9 +959,9 @@ const Lanyard = ({
         bodyMesh.geometry = geometry.body;
         frontMesh.geometry = geometry.face;
         backMesh.geometry = geometry.face.clone();
-        frontMesh.position.z = THICKNESS / 2 + BEVEL + 0.0006;
+        frontMesh.position.z = THICKNESS / 2 + BEVEL + 0.004;
         backMesh.rotation.y = Math.PI;
-        backMesh.position.z = -(THICKNESS / 2 + BEVEL + 0.0006);
+        backMesh.position.z = -(THICKNESS / 2 + BEVEL + 0.004);
         ring.position.set(0, layout.ringY, 0);
         applied.framingKey = '';
       }
@@ -1010,6 +1021,15 @@ const Lanyard = ({
         clampMesh.geometry = buildClampGeometry(strapScale);
       }
       canvas.style.touchAction = s.interactive ? 'pan-y' : 'auto';
+      if (s.passThrough) {
+        container.style.pointerEvents = 'none';
+        if (!sim.grab && !hovering) {
+          canvas.style.pointerEvents = 'none';
+        }
+      } else {
+        container.style.pointerEvents = '';
+        canvas.style.pointerEvents = '';
+      }
 
       applied = { layoutKey, framingKey, imageKey, faceKey, strapColor: s.strapColor, strapScale };
       start();
@@ -1156,6 +1176,22 @@ const Lanyard = ({
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
 
+    const insideCanvas = event => {
+      const rect = canvas.getBoundingClientRect();
+      return (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom
+      );
+    };
+
+    const isInteractiveUiTarget = event =>
+      event.target instanceof Element &&
+      Boolean(event.target.closest('button, a, input, textarea, select, [role="button"], .specular-button'));
+
     const toPointer = event => {
       const rect = canvas.getBoundingClientRect();
       pointer.set(
@@ -1175,6 +1211,11 @@ const Lanyard = ({
       if (canvas.style.cursor !== value) canvas.style.cursor = value;
     };
 
+    const syncPassThroughPointer = active => {
+      if (!settingsRef.current.passThrough) return;
+      canvas.style.pointerEvents = active ? 'auto' : 'none';
+    };
+
     const flip = point => {
       const body = sim.body;
       const up = scratch.a.set(0, 1, 0).applyQuaternion(body.quaternion);
@@ -1188,7 +1229,9 @@ const Lanyard = ({
     };
 
     const onPointerDown = event => {
-      if (!settingsRef.current.interactive || event.button > 0) return;
+      const s = settingsRef.current;
+      if (!s.interactive || event.button > 0 || !insideCanvas(event)) return;
+      if (s.passThrough && !sim.grab && isInteractiveUiTarget(event)) return;
       toPointer(event);
       const hit = pickCard();
       if (!hit) return;
@@ -1200,23 +1243,38 @@ const Lanyard = ({
         target: hit.point.clone()
       };
       press = { x: event.clientX, y: event.clientY, time: performance.now(), point: hit.point.clone() };
-      canvas.setPointerCapture?.(event.pointerId);
+      syncPassThroughPointer(true);
+      canvas.style.touchAction = 'none';
+      try {
+        canvas.setPointerCapture?.(event.pointerId);
+      } catch {
+        // Ignore synthetic pointer ids without active capture
+      }
       setCursor('grabbing');
       event.preventDefault();
       start();
     };
 
     const onPointerMove = event => {
-      if (!settingsRef.current.interactive) return;
-      toPointer(event);
+      const s = settingsRef.current;
+      if (!s.interactive) return;
       if (sim.grab) {
+        toPointer(event);
         if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6) press = null;
         raycaster.ray.at(sim.grab.reach, sim.grab.target);
         start();
         return;
       }
       if (event.pointerType === 'touch') return;
+      if (!insideCanvas(event) || (s.passThrough && isInteractiveUiTarget(event))) {
+        hovering = false;
+        syncPassThroughPointer(false);
+        setCursor('');
+        return;
+      }
+      toPointer(event);
       hovering = !!pickCard();
+      syncPassThroughPointer(hovering);
       setCursor(hovering ? 'grab' : '');
     };
 
@@ -1225,23 +1283,59 @@ const Lanyard = ({
       sim.grab = null;
       if (press && event.type === 'pointerup' && performance.now() - press.time < 450) flip(press.point);
       press = null;
-      canvas.releasePointerCapture?.(event.pointerId);
-      setCursor(hovering && event.pointerType !== 'touch' ? 'grab' : '');
+      try {
+        canvas.releasePointerCapture?.(event.pointerId);
+      } catch {
+        // Ignore if pointer capture already ended
+      }
+      const s = settingsRef.current;
+      canvas.style.touchAction = s.interactive ? 'pan-y' : 'auto';
+      if (insideCanvas(event) && !(s.passThrough && isInteractiveUiTarget(event))) {
+        toPointer(event);
+        hovering = !!pickCard();
+      } else {
+        hovering = false;
+      }
+      const keepGrabCursor = hovering && event.pointerType !== 'touch';
+      syncPassThroughPointer(keepGrabCursor);
+      setCursor(keepGrabCursor ? 'grab' : '');
       start();
     };
 
     const onTouchStart = event => {
-      if (!settingsRef.current.interactive || event.touches.length !== 1) return;
-      toPointer(event.touches[0]);
-      if (pickCard()) event.preventDefault();
+      const s = settingsRef.current;
+      if (!s.interactive || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      if (!insideCanvas(touch) || (s.passThrough && isInteractiveUiTarget(event))) return;
+      toPointer(touch);
+      if (pickCard()) {
+        syncPassThroughPointer(true);
+        event.preventDefault();
+      }
     };
 
-    canvas.addEventListener('pointerdown', onPointerDown);
-    canvas.addEventListener('pointermove', onPointerMove);
-    canvas.addEventListener('pointerup', onPointerUp);
-    canvas.addEventListener('pointercancel', onPointerUp);
+    let lastScrollY = window.scrollY;
+    const onScroll = () => {
+      const currentY = window.scrollY;
+      const dy = currentY - lastScrollY;
+      lastScrollY = currentY;
+      if (!settingsRef.current.scrollReactive || reducedMotion || !visible || !alive || Math.abs(dy) < 0.5) return;
+      const impulse = clamp(dy * 0.016, -1.4, 1.4);
+      const sway = Math.cos(time * 1.4 + currentY * 0.012) * Math.abs(impulse) * 0.55;
+      sim.body.velocity.x += sway;
+      sim.body.velocity.y -= impulse * 0.5;
+      sim.body.angular.z -= sway * 0.85;
+      sim.body.angular.x += impulse * 0.45;
+      start();
+    };
+
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('touchstart', onTouchStart, { passive: false });
+    window.addEventListener('scroll', onScroll, { passive: true });
     canvas.addEventListener('lostpointercapture', onPointerUp);
-    canvas.addEventListener('touchstart', onTouchStart, { passive: false });
 
     const resize = () => {
       view.width = Math.max(1, container.clientWidth);
@@ -1274,12 +1368,13 @@ const Lanyard = ({
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
-      canvas.removeEventListener('pointerdown', onPointerDown);
-      canvas.removeEventListener('pointermove', onPointerMove);
-      canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('scroll', onScroll);
       canvas.removeEventListener('lostpointercapture', onPointerUp);
-      canvas.removeEventListener('touchstart', onTouchStart);
       [bodyMesh, frontMesh, backMesh, ring, clampMesh, eyelet, band].forEach(mesh => mesh.geometry?.dispose());
       [frontMaterial, backMaterial, edgeMaterial, metalMaterial, bandMaterial].forEach(material => material.dispose());
       [frontTexture, backTexture, strapTexture, grain, weave].forEach(texture => texture.dispose());

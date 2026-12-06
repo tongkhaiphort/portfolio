@@ -15,7 +15,7 @@ const props = defineProps({
   finish: { type: String, default: 'matte' },
   cornerRadius: { type: Number, default: 0.3 },
   size: { type: Number, default: 0.65 },
-  anchor: { type: String, default: 'center' },
+  anchor: { type: [String, Number], default: 'center' },
   strapLength: { type: Number, default: 0.5 },
   strapColor: { type: String, default: '#0277b6' },
   strapWidth: { type: Number, default: 0.65 },
@@ -26,6 +26,8 @@ const props = defineProps({
   breeze: { type: Number, default: 0.25 },
   interactive: { type: Boolean, default: true },
   intro: { type: Boolean, default: true },
+  passThrough: { type: Boolean, default: false },
+  scrollReactive: { type: Boolean, default: false },
 })
 
 const host = ref<HTMLElement | null>(null)
@@ -52,7 +54,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="host" class="lanyard-mount" role="img" :aria-label="label" />
+  <div
+    ref="host"
+    class="lanyard-mount"
+    :style="{ pointerEvents: passThrough ? 'none' : undefined }"
+    role="img"
+    :aria-label="label"
+  />
 </template>
 
 <style scoped>

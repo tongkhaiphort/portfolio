@@ -2,6 +2,7 @@ export type NavSectionId =
   | 'dashboard'
   | 'todos'
   | 'calendar'
+  | 'schedule'
   | 'profile'
   | 'projects'
   | 'skills'
@@ -37,6 +38,8 @@ export interface Profile {
   website_url: string | null
   github_url: string | null
   linkedin_url: string | null
+  facebook_url?: string | null
+  telegram_url?: string | null
   twitter_url: string | null
   availability_status: 'available' | 'open_to_work' | 'busy' | 'unavailable'
   years_of_experience: number
@@ -117,6 +120,7 @@ export interface Project {
   tech_stack: string[]
   live_url: string | null
   repository_url: string | null
+  image_url?: string | null
   client_name: string | null
   role: string | null
   status: 'planned' | 'in_progress' | 'completed' | 'archived'
@@ -244,4 +248,26 @@ export interface ScheduleEvent {
   dateLabel: string
   attendees: string[]
   extraCount: number
+}
+
+export type ScheduleGroup = 'school' | 'daily' | 'work' | 'personal'
+export type ScheduleColor = 'emerald' | 'blue' | 'amber' | 'violet' | 'rose' | 'cyan' | 'slate'
+
+export interface ScheduleEntry {
+  id: number
+  title: string
+  subtitle: string | null
+  schedule_group: ScheduleGroup
+  day_of_week: number | null
+  start_time: string
+  end_time: string
+  location: string | null
+  instructor: string | null
+  category: string | null
+  color: ScheduleColor
+  spans_all_days: boolean
+  specific_date: string | null
+  notes: string | null
+  is_active: boolean
+  sort_order: number
 }

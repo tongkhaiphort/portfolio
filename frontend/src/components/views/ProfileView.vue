@@ -1379,9 +1379,9 @@ const feedEntries = computed(() => {
 }
 
 :root[data-theme='dark'] .bento-mint {
-  background: rgba(14, 165, 233, 0.2);
-  border-color: rgba(56, 189, 248, 0.28);
-  color: #bae6fd;
+  background: rgba(29, 78, 216, 0.22);
+  border-color: rgba(59, 130, 246, 0.32);
+  color: #bfdbfe;
 }
 
 :root[data-theme='dark'] .bento-rose {
@@ -1474,7 +1474,7 @@ const feedEntries = computed(() => {
 }
 
 .thumb-tone-0 {
-  background: linear-gradient(135deg, #bae6fd 0%, #38bdf8 100%);
+  background: linear-gradient(135deg, #bfdbfe 0%, #2563eb 100%);
 }
 
 .thumb-tone-1 {

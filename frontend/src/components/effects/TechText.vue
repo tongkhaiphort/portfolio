@@ -33,6 +33,7 @@ interface Props {
   intro?: TechTextIntro
   introDuration?: number
   guides?: boolean
+  gradientColors?: string[]
   className?: string
   customStyle?: CSSProperties
 }
@@ -64,6 +65,7 @@ const props = withDefaults(defineProps<Props>(), {
   intro: 'none',
   introDuration: 2,
   guides: false,
+  gradientColors: undefined,
   className: '',
   customStyle: undefined,
 })
@@ -95,6 +97,7 @@ interface NormalizedSettings {
   intro: TechTextIntro
   introDuration: number
   guides: boolean
+  gradientColors?: string[]
 }
 
 interface GlyphBox {
@@ -221,6 +224,7 @@ const extractSettings = (): NormalizedSettings => ({
   intro: props.intro,
   introDuration: props.introDuration,
   guides: props.guides,
+  gradientColors: props.gradientColors,
 })
 
 const containerRef = ref<HTMLElement | null>(null)
@@ -328,11 +332,20 @@ onMounted(() => {
     if (!c) return { image, left, top }
     c.setTransform(dpr, 0, 0, dpr, -left * dpr, -top * dpr)
     setFont(c, s, view.size)
+    let paint: string | CanvasGradient = ink
+    if (s.gradientColors?.length) {
+      const grad = c.createLinearGradient(view.left, view.top, view.right, view.bottom)
+      const stops = s.gradientColors
+      stops.forEach((stop, idx) => {
+        grad.addColorStop(stops.length === 1 ? 0 : idx / (stops.length - 1), stop)
+      })
+      paint = grad
+    }
     if (stroke) {
       c.lineJoin = 'round'
       c.lineWidth = s.strokeWidth * 2
       c.lineCap = 'butt'
-      c.strokeStyle = ink
+      c.strokeStyle = paint
       if (s.lineStyle !== 'solid') c.setLineDash([Math.max(1, s.dashLength), Math.max(1, s.dashGap)])
       c.strokeText(glyph.char, glyph.x, view.baseline)
       c.setLineDash([])
@@ -341,7 +354,7 @@ onMounted(() => {
       c.fillText(glyph.char, glyph.x, view.baseline)
       c.globalCompositeOperation = 'source-over'
     } else {
-      c.fillStyle = ink
+      c.fillStyle = paint
       c.fillText(glyph.char, glyph.x, view.baseline)
     }
     return { image, left, top }
@@ -356,6 +369,7 @@ onMounted(() => {
       s.letterSpacing,
       s.align,
       ink,
+      s.gradientColors?.join(',') ?? '',
       s.dashLength,
       s.dashGap,
       s.strokeWidth,

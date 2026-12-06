@@ -1,45 +1,44 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useDashboardState } from '@/composables/useDashboardState'
-import type { Project } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
+import SocialBrandIcon, { type SocialBrandKey } from '@/components/icons/SocialBrandIcon.vue'
 import ShapeGrid from '@/components/effects/ShapeGrid.vue'
 import BlurText from '@/components/effects/BlurText.vue'
 import TechText from '@/components/effects/TechText.vue'
 import LanyardMount from '@/components/effects/LanyardMount.vue'
+import LogoLoopMount from '@/components/effects/LogoLoopMount.vue'
 import SpecularButton from '@/components/effects/SpecularButton.vue'
-import laravelLogo from '@/assets/logos/laravel.png'
-import vueLogo from '@/assets/logos/vue.png'
-import mysqlLogo from '@/assets/logos/mysql.png'
-import javascriptLogo from '@/assets/logos/javascript.png'
-import dockerLogo from '@/assets/logos/docker.png'
-import githubLogo from '@/assets/logos/github.png'
+import PortfolioShowcaseSections from '@/components/portfolio/PortfolioShowcaseSections.vue'
 
-const { profile, projects, skills, certificates, addContactMessage, notify } =
+const { profile, educationList, addContactMessage, notify } =
   useDashboardState()
 
 // Scroll animation, progress bar, and scroll-spy state
 const pageRootRef = ref<HTMLElement | null>(null)
+const heroBandRef = ref<HTMLElement | null>(null)
+const heroPortraitSlotRef = ref<HTMLElement | null>(null)
 const scrollProgress = ref(0)
 const isScrolled = ref(false)
 const showBackToTop = ref(false)
 const mobileMenuOpen = ref(false)
-const lanyardSize = ref(0.65)
-const activeSection = ref<'home' | 'case-studies' | 'technical-skills' | 'recent-work' | 'contact'>('home')
+const isNarrowViewport = typeof window !== 'undefined' && window.innerWidth <= 960
+const lanyardSize = ref(isNarrowViewport ? 0.28 : 0.5)
+const lanyardAnchor = ref(isNarrowViewport ? 0.5 : 0.68)
+const lanyardStrapLength = ref(isNarrowViewport ? 0.08 : 0.28)
+const activeSection = ref<'home' | 'about' | 'tech-stack' | 'journey' | 'projects' | 'recognition' | 'contact'>('home')
 
 const navItems: Array<{ id: typeof activeSection.value; label: string }> = [
   { id: 'home', label: 'Home' },
-  { id: 'case-studies', label: 'Case Studies' },
-  { id: 'technical-skills', label: 'Technical Skills' },
-  { id: 'recent-work', label: 'Recent work' },
-  { id: 'contact', label: 'Get In Touch' },
+  { id: 'about', label: 'About Me' },
+  { id: 'tech-stack', label: 'Tech Stack' },
+  { id: 'journey', label: 'Journey' },
+  { id: 'projects', label: 'Projects' },
+  { id: 'recognition', label: 'Recognition' },
+  { id: 'contact', label: 'Get in Touch' },
 ]
-const skillsInView = ref(false)
 let observer: IntersectionObserver | null = null
-
-// Carousel & Quick-View Modal
-const carouselPage = ref(0)
-const selectedProjectModal = ref<Project | null>(null)
+let heroResizeObserver: ResizeObserver | null = null
 
 // Contact form
 const senderEmail = ref('')
@@ -47,38 +46,52 @@ const senderMobile = ref('')
 const senderMessage = ref('')
 const formSubmitted = ref(false)
 
-const techKeycaps: Array<{ label: string; logo: string; keyword: string; invert?: boolean; softGlow?: boolean }> = [
-  { label: 'Laravel', logo: laravelLogo, keyword: 'laravel' },
-  { label: 'Vue.js', logo: vueLogo, keyword: 'vue' },
-  { label: 'MySQL', logo: mysqlLogo, keyword: 'mysql', softGlow: true },
-  { label: 'JavaScript', logo: javascriptLogo, keyword: 'javascript' },
-  { label: 'Docker', logo: dockerLogo, keyword: 'docker' },
-  { label: 'GitHub', logo: githubLogo, keyword: 'git', invert: true },
-]
-
-const caseStudyProjects = computed(() => projects.value.slice(0, 3))
-
-const githubHandle = computed(() => {
-  const url = profile.value.github_url?.trim().replace(/\/+$/, '') ?? ''
-  return url.split('/').pop() || 'tongkhaiphort'
+const heroRoleParts = computed(() => {
+  const raw = (profile.value.role_title || profile.value.headline || 'Backend Intern & Web Developer').trim()
+  const ampIdx = raw.indexOf('&')
+  if (ampIdx > 0) {
+    return {
+      primary: raw.slice(0, ampIdx).trim(),
+      secondary: raw.slice(ampIdx).trim(),
+    }
+  }
+  const dotIdx = raw.indexOf('·')
+  if (dotIdx > 0) {
+    return {
+      primary: raw.slice(0, dotIdx).trim(),
+      secondary: `& ${raw.slice(dotIdx + 1).trim()}`,
+    }
+  }
+  return { primary: raw, secondary: '' }
 })
 
-const slideCount = computed(() => Math.max(1, Math.ceil(projects.value.length / 2)))
-
-const visibleCarouselProjects = computed(() => {
-  const start = carouselPage.value * 2
-  const slice = projects.value.slice(start, start + 2)
-  if (slice.length > 0) return slice
-  return projects.value.slice(0, 2)
+const heroEducationValue = computed(() => {
+  const edu = educationList.value[0]
+  if (!edu) return 'Year 2, Management Information Systems (MIS) — SETEC Institute'
+  const yearLabel = edu.degree.replace(/\s*Student$/i, '').trim()
+  const field = edu.field_of_study?.trim() || 'Management Information Systems (MIS)'
+  return `${yearLabel}, ${field} — ${edu.institution}`
 })
 
-function prevSlide(): void {
-  carouselPage.value = (carouselPage.value - 1 + slideCount.value) % slideCount.value
-}
-
-function nextSlide(): void {
-  carouselPage.value = (carouselPage.value + 1) % slideCount.value
-}
+const heroSocialLinks = computed(() => {
+  const items: Array<{ label: string; icon: SocialBrandKey; href: string; external: boolean }> = []
+  if (profile.value.github_url) {
+    items.push({ label: 'GitHub', icon: 'github', href: profile.value.github_url, external: true })
+  }
+  if (profile.value.linkedin_url) {
+    items.push({ label: 'LinkedIn', icon: 'linkedin', href: profile.value.linkedin_url, external: true })
+  }
+  if (profile.value.facebook_url) {
+    items.push({ label: 'Facebook', icon: 'facebook', href: profile.value.facebook_url, external: true })
+  }
+  if (profile.value.email) {
+    items.push({ label: 'Email', icon: 'gmail', href: `mailto:${profile.value.email}`, external: false })
+  }
+  if (profile.value.telegram_url) {
+    items.push({ label: 'Telegram', icon: 'telegram', href: profile.value.telegram_url, external: true })
+  }
+  return items
+})
 
 function scrollToSection(id: typeof activeSection.value): void {
   activeSection.value = id
@@ -91,10 +104,6 @@ function scrollToSection(id: typeof activeSection.value): void {
 
 function scrollToTop(): void {
   window.scrollTo({ top: 0, behavior: 'smooth' })
-}
-
-function handleTechClick(): void {
-  scrollToSection('technical-skills')
 }
 
 function submitPublicContact(): void {
@@ -130,9 +139,11 @@ function updateScrollTelemetry(): void {
 
   const sections: Array<typeof activeSection.value> = [
     'home',
-    'case-studies',
-    'technical-skills',
-    'recent-work',
+    'about',
+    'tech-stack',
+    'journey',
+    'projects',
+    'recognition',
     'contact',
   ]
   const anchorY = scrollTop + window.innerHeight * 0.34
@@ -148,29 +159,66 @@ function updateScrollTelemetry(): void {
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
-    if (selectedProjectModal.value) selectedProjectModal.value = null
     if (mobileMenuOpen.value) mobileMenuOpen.value = false
   }
 }
 
-function updateLanyardSize(): void {
-  lanyardSize.value = window.innerWidth <= 600 ? 0.84 : 0.65
+function updateLanyardLayout(): void {
+  const band = heroBandRef.value
+  const slot = heroPortraitSlotRef.value
+  if (!band || !slot) {
+    const stacked = window.innerWidth <= 960
+    lanyardSize.value = stacked ? 0.28 : 0.5
+    lanyardAnchor.value = stacked ? 0.5 : 0.68
+    lanyardStrapLength.value = stacked ? 0.08 : 0.28
+    return
+  }
+
+  const bandRect = band.getBoundingClientRect()
+  const slotRect = slot.getBoundingClientRect()
+  const bandWidth = Math.max(1, bandRect.width)
+  const bandHeight = Math.max(1, bandRect.height)
+
+  const centerX = (slotRect.left + slotRect.width / 2 - bandRect.left) / bandWidth
+  lanyardAnchor.value = Math.min(0.85, Math.max(0.15, centerX))
+
+  const isStacked = window.innerWidth <= 960
+  const maxMobileCardHeight = Math.min(415, bandWidth * 0.76 * (2.25 / 1.6))
+  const targetCardHeight = isStacked
+    ? Math.min(maxMobileCardHeight, Math.max(310, slotRect.height * 0.9))
+    : Math.min(410, Math.max(290, slotRect.height * 0.82))
+
+  lanyardSize.value = Math.min(0.84, Math.max(0.18, targetCardHeight / bandHeight))
+
+  const slotCenterY = slotRect.top - bandRect.top + slotRect.height / 2
+  const desiredTopPx = Math.max(isStacked ? 84 : 88, slotCenterY - targetCardHeight / 2)
+  const topFraction = desiredTopPx / bandHeight
+  lanyardStrapLength.value = Math.min(1, Math.max(0, (topFraction - 0.08) / 0.36))
+}
+
+function handleResizeLayout(): void {
+  updateLanyardLayout()
 }
 
 onMounted(() => {
   window.scrollTo(0, 0)
-  updateLanyardSize()
+  handleResizeLayout()
   updateScrollTelemetry()
   window.addEventListener('scroll', updateScrollTelemetry, { passive: true })
   window.addEventListener('keydown', onKeydown)
-  window.addEventListener('resize', updateLanyardSize)
+  window.addEventListener('resize', handleResizeLayout)
+
+  if (typeof ResizeObserver !== 'undefined') {
+    heroResizeObserver = new ResizeObserver(handleResizeLayout)
+    if (heroBandRef.value) heroResizeObserver.observe(heroBandRef.value)
+    if (heroPortraitSlotRef.value) heroResizeObserver.observe(heroPortraitSlotRef.value)
+  }
 
   const targets = pageRootRef.value?.querySelectorAll('[data-reveal]') ?? []
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
   if (reduceMotion || typeof IntersectionObserver === 'undefined') {
     targets.forEach((el) => el.classList.add('is-visible'))
-    skillsInView.value = true
     return
   }
 
@@ -179,9 +227,6 @@ onMounted(() => {
       for (const entry of entries) {
         if (entry.isIntersecting) {
           entry.target.classList.add('is-visible')
-          if (entry.target.id === 'technical-skills' || entry.target.closest('#technical-skills')) {
-            skillsInView.value = true
-          }
           observer?.unobserve(entry.target)
         }
       }
@@ -195,15 +240,12 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('scroll', updateScrollTelemetry)
   window.removeEventListener('keydown', onKeydown)
-  window.removeEventListener('resize', updateLanyardSize)
+  window.removeEventListener('resize', handleResizeLayout)
+  heroResizeObserver?.disconnect()
+  heroResizeObserver = null
   observer?.disconnect()
   observer = null
 })
-
-function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
-  const order: Array<'sky' | 'ocean' | 'deep'> = ['sky', 'ocean', 'deep']
-  return order[idx % order.length] ?? 'sky'
-}
 </script>
 
 <template>
@@ -362,7 +404,7 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
     </header>
 
     <!-- BAND 1: HERO (#14335e Deep Ocean) -->
-    <section id="home" class="band-dark hero-band">
+    <section id="home" ref="heroBandRef" class="band-dark hero-band">
       <ShapeGrid
         class="hero-shape-grid"
         shape="square"
@@ -387,16 +429,51 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
           <div class="hero-grid">
             <div class="hero-copy scroll-reveal is-visible">
               <div class="hero-identity">
-                <div class="eyebrow-row">
-                  <span class="hero-eyebrow">HELLO, I'M</span>
-                  <span class="hero-live-pill">
-                    <span class="live-dot" />
-                    <span>Available for Projects</span>
-                  </span>
+                <span class="hero-live-pill">
+                  <span class="live-dot" />
+                  <span>Open to new projects</span>
+                </span>
+
+                <span class="hero-eyebrow">Hello, I'm</span>
+
+                <div class="hero-name-stage">
+                  <h1 class="sr-only">{{ profile.full_name }}</h1>
+                  <TechText
+                    :text="profile.full_name"
+                    font-family="'Space Grotesk', system-ui, sans-serif"
+                    :font-weight="600"
+                    :font-size="60"
+                    :letter-spacing="-0.03"
+                    align="left"
+                    color="#ffffff"
+                    accent-color="#48cbe4"
+                    reveal="area"
+                    :dash-length="4"
+                    :dash-gap="2"
+                    :specks="0"
+                    intro="type"
+                    :intro-duration="1.4"
+                    click-kick
+                    :guides="false"
+                    :reach="240"
+                    :softness="0.85"
+                    line-style="solid"
+                    :stroke-width="1"
+                    :labels="false"
+                  />
                 </div>
 
-                <h1 class="hero-display">{{ profile.full_name }}</h1>
-                <p class="hero-role">{{ profile.role_title || profile.headline }}</p>
+                <p class="hero-role">
+                  <span class="hero-role-primary">{{ heroRoleParts.primary }}</span>
+                  <span v-if="heroRoleParts.secondary" class="hero-role-secondary">
+                    {{ ' ' + heroRoleParts.secondary }}
+                  </span>
+                </p>
+
+                <p class="hero-edu-line">
+                  <AppIcon name="graduation" :size="16" class="hero-edu-icon" />
+                  <span>{{ heroEducationValue }}</span>
+                </p>
               </div>
 
               <BlurText
@@ -418,30 +495,30 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
                   size="lg"
                   :radius="14"
                   tint="#0277b6"
-                  :tint-opacity="0.34"
+                  :tint-opacity="0.58"
                   :blur="12"
                   text-color="#ffffff"
                   line-color="#cbf0f8"
                   base-color="#48cbe4"
                   :intensity="1.15"
-                  :idle-intensity="0.48"
+                  :idle-intensity="0.52"
                   :shine-size="14"
                   :shine-fade="38"
                   :thickness="1.35"
                   :glow="1.15"
                   :proximity="250"
                   class="hero-cta-btn"
-                  @click="scrollToSection('case-studies')"
+                  @click="scrollToSection('projects')"
                 >
-                  <span>Explore My Projects</span>
-                  <AppIcon name="chevron-right" :size="16" />
+                  <span>View my projects</span>
+                  <AppIcon name="chevron-right" :size="15" />
                 </SpecularButton>
 
                 <SpecularButton
                   size="lg"
                   :radius="14"
-                  tint="#ffffff"
-                  :tint-opacity="0.06"
+                  tint="#102f43"
+                  :tint-opacity="0.52"
                   :blur="12"
                   text-color="#e5f7fc"
                   line-color="#48cbe4"
@@ -456,359 +533,80 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
                   class="hero-cta-btn"
                   @click="scrollToSection('contact')"
                 >
-                  <AppIcon name="mail" :size="15" />
-                  <span>Let's Work Together</span>
+                  <span>Get in touch</span>
                 </SpecularButton>
               </div>
 
-              <div class="hero-metrics-inline">
-                <div class="h-metric">
-                  <strong>{{ projects.length }}+</strong>
-                  <span>Shipped Projects</span>
-                </div>
-                <div class="h-metric-sep" />
-                <div class="h-metric">
-                  <strong>{{ profile.years_of_experience }}+ yrs</strong>
-                  <span>Engineering</span>
-                </div>
-                <div class="h-metric-sep" />
-                <div class="h-metric">
-                  <strong>{{ certificates.length }}</strong>
-                  <span>Certifications</span>
-                </div>
+              <div v-if="heroSocialLinks.length" class="hero-social-pills" aria-label="Direct social and contact links">
+                <a
+                  v-for="item in heroSocialLinks"
+                  :key="item.label"
+                  :href="item.href"
+                  :target="item.external ? '_blank' : undefined"
+                  :rel="item.external ? 'noopener noreferrer' : undefined"
+                  class="hero-social-pill"
+                >
+                  <SocialBrandIcon :name="item.icon" :size="15" />
+                  <span>{{ item.label }}</span>
+                </a>
               </div>
             </div>
 
-            <div class="hero-portrait-col scroll-reveal delay-1 is-visible">
-              <div class="hero-lanyard">
-                <LanyardMount
-                  :front-image="profile.avatar_url || undefined"
-                  :back-image="profile.avatar_url || undefined"
-                  :label="`${profile.full_name} profile badge`"
-                  image-fit="cover"
-                  card-color="#ffffff"
-                  finish="matte"
-                  :size="lanyardSize"
-                  strap-color="#0277b6"
-                  :strap-length="0.16"
-                  metal="silver"
-                />
-              </div>
-            </div>
+            <div ref="heroPortraitSlotRef" class="hero-portrait-col scroll-reveal delay-1 is-visible" aria-hidden="true" />
           </div>
 
-          <!-- Specular Tech Keycaps Strip -->
+          <!-- React Bits LogoLoop Tech Strip -->
           <div class="tech-strip scroll-reveal delay-2 is-visible">
-            <span class="tech-strip-label">Technologies I Work With</span>
-            <div class="tech-grid">
-              <SpecularButton
-                v-for="item in techKeycaps"
-                :key="item.label"
-                size="md"
-                :radius="10"
-                tint="#102f43"
-                :tint-opacity="0.48"
-                :blur="10"
-                text-color="#cbf0f8"
-                line-color="#48cbe4"
-                base-color="#20485e"
-                :intensity="1"
-                :idle-intensity="0.34"
-                :shine-size="12"
-                :shine-fade="34"
-                :thickness="1.2"
-                :glow="0.95"
-                :proximity="220"
-                class="tech-key-spec"
-                @click="handleTechClick"
-              >
-                <img
-                  :src="item.logo"
-                  :alt="item.label"
-                  class="tech-logo-img"
-                  :class="{ 'logo-invert': item.invert, 'logo-glow': item.softGlow }"
-                />
-                <span>{{ item.label }}</span>
-              </SpecularButton>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- BAND 2: CASE STUDIES (#eaf5fe Light Sky Surface) -->
-    <main>
-      <section id="case-studies" class="band-light">
-        <div class="section-shell-narrow">
-          <div class="section-head-center scroll-reveal" data-reveal>
-            <span class="band-kicker-light">FEATURED ENGINEERING</span>
-            <h2 class="band-heading-dark">Case Studies</h2>
-            <p class="band-sub-dark">
-              Deep dives into production web architectures, AI pipelines, and interactive WebGL tools synced straight from my workspace.
-            </p>
-          </div>
-
-          <div class="case-studies-stack">
-            <article
-              v-for="(proj, idx) in caseStudyProjects"
-              :key="proj.id"
-              class="case-row scroll-reveal"
-              :class="idx % 2 === 0 ? 'from-left' : 'from-right'"
-              data-reveal
-            >
-              <div class="case-copy" :class="{ 'order-flip': idx % 2 === 1 }">
-                <span class="case-tag" :class="`accent-${caseStudyAccent(idx)}`">
-                  {{ proj.client_name || 'Featured Build' }} · {{ proj.version }}
-                </span>
-
-                <h3 class="case-title">{{ proj.title }}</h3>
-                <p class="case-desc">{{ proj.description || proj.summary }}</p>
-
-                <div class="case-stack-pills">
-                  <span v-for="tech in proj.tech_stack" :key="tech" class="sky-chip">
-                    {{ tech }}
-                  </span>
-                </div>
-
-                <div class="case-actions">
-                  <SpecularButton
-                    size="md"
-                    :radius="12"
-                    :tint="caseStudyAccent(idx) === 'sky' ? '#0277b6' : caseStudyAccent(idx) === 'ocean' ? '#0b3c68' : '#102f43'"
-                    :tint-opacity="0.46"
-                    :blur="12"
-                    text-color="#ffffff"
-                    line-color="#9ce3ef"
-                    base-color="#27617a"
-                    :intensity="1.08"
-                    :idle-intensity="0.42"
-                    :thickness="1.25"
-                    :glow="1.05"
-                    :proximity="230"
-                    class="section-cta-spec"
-                    @click="selectedProjectModal = proj"
-                  >
-                    <span>View case study</span>
-                    <AppIcon name="chevron-right" :size="15" />
-                  </SpecularButton>
-                </div>
-              </div>
-
-              <!-- Bespoke 3D UI Device Preview Card (Zero External Broken Images) -->
-              <div class="case-visual-wrap" :class="{ 'order-visual-flip': idx % 2 === 1 }">
-                <div class="case-preview-card" :class="`preview-${caseStudyAccent(idx)}`">
-                  <div class="preview-chrome">
-                    <div class="chrome-dots">
-                      <span /><span /><span />
-                    </div>
-                    <span class="chrome-url mono">{{ proj.slug }}.novaportfolio.dev</span>
-                  </div>
-
-                  <div class="preview-body">
-                    <div class="preview-header-row">
-                      <span class="preview-pill">{{ proj.role || 'Lead Architect' }}</span>
-                      <span class="preview-views mono">{{ proj.views_count.toLocaleString() }} views</span>
-                    </div>
-
-                    <div class="preview-mock-bars">
-                      <div class="mock-bar-line w-80" />
-                      <div class="mock-bar-line w-60" />
-                    </div>
-
-                    <div class="preview-stat-grid">
-                      <div class="mock-stat">
-                        <span class="mock-stat-lbl">Status</span>
-                        <strong class="mock-stat-val">{{ proj.status === 'completed' ? 'Live' : 'Active Sprint' }}</strong>
-                      </div>
-                      <div class="mock-stat">
-                        <span class="mock-stat-lbl">Stack</span>
-                        <strong class="mock-stat-val">{{ proj.tech_stack[0] || 'Vue 3' }}</strong>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- BAND 3: TECHNICAL SKILLS (#14335e Deep Ocean Surface) -->
-      <section id="technical-skills" class="band-dark">
-        <div class="section-shell-narrow">
-          <div class="section-head-center scroll-reveal" data-reveal>
-            <span class="band-kicker-sky">CAPABILITIES &amp; PROFICIENCY</span>
-            <h2 class="band-heading-light">Technical Skills</h2>
-            <p class="band-sub-light">
-              Technologies and engineering disciplines powering scalable APIs, responsive frontends, and reliable cloud deployments.
-            </p>
-          </div>
-
-          <div class="skills-bento-grid">
-            <article
-              v-for="(skill, sIdx) in skills"
-              :key="skill.id"
-              class="skill-ocean-card scroll-reveal"
-              :style="{ transitionDelay: `${(sIdx % 4) * 85}ms` }"
-              data-reveal
-            >
-              <div class="skill-card-top">
-                <div class="skill-title-flex">
-                  <div class="skill-logo-box">
-                    <img v-if="skill.image_url" :src="skill.image_url" :alt="skill.name" class="skill-logo-img" />
-                    <AppIcon v-else name="code" :size="20" class="skill-fallback-icon" />
-                  </div>
-                  <div>
-                    <h3 class="skill-card-name">{{ skill.name }}</h3>
-                    <span class="skill-card-cat">{{ skill.category_name }} · {{ skill.years_of_experience }} yrs</span>
-                  </div>
-                </div>
-                <span class="skill-pct-badge mono">{{ skill.proficiency }}%</span>
-              </div>
-
-              <div class="skill-bar-track">
-                <div
-                  class="skill-bar-fill"
-                  :style="{ width: skillsInView ? `${skill.proficiency}%` : '0%' }"
-                />
-              </div>
-
-              <p v-if="(skill.experience_notes ?? []).length" class="skill-note-snippet">
-                {{ skill.experience_notes![0]!.title }} — {{ skill.experience_notes![0]!.context }}
-              </p>
-
-              <footer class="skill-card-foot">
-                <span class="skill-level-label">{{ skill.level }}</span>
-                <span class="skill-notes-meta">
-                  {{ (skill.experience_notes ?? []).length }} notes · {{ (skill.certificate_ids ?? []).length }} certs
-                </span>
-              </footer>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- BAND 4: RECENT WORK CAROUSEL (#eaf5fe Light Sky Surface) -->
-      <section id="recent-work" class="band-light">
-        <div class="section-shell">
-          <div class="section-head-center scroll-reveal" data-reveal>
-            <span class="band-kicker-light">LATEST RELEASES</span>
-            <h2 class="band-heading-dark">Recent Work</h2>
-            <p class="band-sub-dark">
-              Explore recent builds, developer tooling experiments, and production platforms.
-            </p>
-          </div>
-
-          <div class="carousel-row scroll-reveal" data-reveal>
-            <SpecularButton
-              size="sm"
-              :radius="999"
-              tint="#102f43"
-              :tint-opacity="0.62"
-              :blur="10"
-              text-color="#cbf0f8"
-              line-color="#48cbe4"
-              base-color="#27617a"
-              :idle-intensity="0.4"
-              :proximity="180"
-              class="prev-next-spec prev-next-btn"
-              aria-label="Previous projects"
-              @click="prevSlide"
-            >
-              <AppIcon name="chevron-left" :size="18" />
-            </SpecularButton>
-
-            <div class="carousel-grid">
-              <article
-                v-for="proj in visibleCarouselProjects"
-                :key="proj.id"
-                class="recent-card"
-              >
-                <div class="recent-media">
-                  <div class="recent-mesh" />
-                  <div class="recent-float-chip mono">{{ proj.version }}</div>
-                  <div class="recent-title-preview">
-                    <span class="recent-client">{{ proj.client_name || 'Personal R&D' }}</span>
-                    <h4>{{ proj.title }}</h4>
-                  </div>
-                </div>
-
-                <div class="recent-copy">
-                  <h3 class="recent-card-title">{{ proj.title }}</h3>
-                  <p class="recent-card-summary">{{ proj.summary }}</p>
-                  <div class="case-stack-pills">
-                    <span v-for="tech in proj.tech_stack" :key="tech" class="sky-chip">
-                      {{ tech }}
-                    </span>
-                  </div>
-                </div>
-
-                <div class="recent-footer">
-                  <SpecularButton
-                    size="md"
-                    :radius="12"
-                    tint="#0277b6"
-                    :tint-opacity="0.4"
-                    :blur="12"
-                    text-color="#ffffff"
-                    line-color="#cbf0f8"
-                    base-color="#48cbe4"
-                    :intensity="1.1"
-                    :idle-intensity="0.44"
-                    :thickness="1.25"
-                    :glow="1.1"
-                    :proximity="230"
-                    class="section-cta-spec"
-                    @click="selectedProjectModal = proj"
-                  >
-                    <span>View Project</span>
-                    <AppIcon name="chevron-right" :size="15" />
-                  </SpecularButton>
-                </div>
-              </article>
-            </div>
-
-            <SpecularButton
-              size="sm"
-              :radius="999"
-              tint="#102f43"
-              :tint-opacity="0.62"
-              :blur="10"
-              text-color="#cbf0f8"
-              line-color="#48cbe4"
-              base-color="#27617a"
-              :idle-intensity="0.4"
-              :proximity="180"
-              class="prev-next-spec prev-next-btn"
-              aria-label="Next projects"
-              @click="nextSlide"
-            >
-              <AppIcon name="chevron-right" :size="18" />
-            </SpecularButton>
-          </div>
-
-          <div v-if="slideCount > 1" class="carousel-dots">
-            <button
-              v-for="i in slideCount"
-              :key="i"
-              type="button"
-              class="carousel-dot-btn"
-              :class="{ active: carouselPage === i - 1 }"
-              :aria-label="`Go to slide ${i}`"
-              @click="carouselPage = i - 1"
+            <LogoLoopMount
+              :speed="45"
+              direction="left"
+              :logo-height="14"
+              :gap="12"
+              :hover-speed="0"
+              :fade-out="true"
+              :fade-out-width="0.22"
+              :scale-on-hover="false"
+              :scroll-boost="0.2"
+              :draggable="true"
+              labels="none"
+              aria-label="Technologies I work with"
             />
           </div>
         </div>
-      </section>
+      </div>
 
-      <!-- BAND 5: GET IN TOUCH (#14335e Deep Ocean Surface) -->
+      <!-- Full-Section Interactive Lanyard Stage (free movement across entire hero section) -->
+      <div class="hero-lanyard-stage">
+        <LanyardMount
+          :front-image="profile.avatar_url || undefined"
+          :back-image="profile.avatar_url || undefined"
+          :label="`${profile.full_name} profile badge`"
+          image-fit="cover"
+          card-color="#ffffff"
+          finish="matte"
+          :size="lanyardSize"
+          :anchor="lanyardAnchor"
+          strap-color="#0277b6"
+          :strap-length="lanyardStrapLength"
+          :breeze="0.42"
+          metal="silver"
+          pass-through
+          scroll-reactive
+        />
+      </div>
+    </section>
+
+    <main>
+      <PortfolioShowcaseSections />
+
+      <!-- BAND 7: GET IN TOUCH (#061827 Deep Ocean Surface) -->
       <section id="contact" class="band-dark">
         <div class="section-shell-tight">
           <div class="section-head-center scroll-reveal" data-reveal>
-            <span class="band-kicker-sky">START A CONVERSATION</span>
-            <h2 class="band-heading-light">Get In Touch</h2>
+            <span class="band-kicker-sky">CONTACT</span>
+            <h2 class="band-heading-light">Get in Touch</h2>
             <p class="band-sub-light">
-              Open for full-stack architecture, UI engineering, and advisory inquiries. Send a message below and it lands straight in my workspace inbox.
+              Have a question about one of my projects, or an idea for something we could build together? I’d be happy to hear from you.
             </p>
           </div>
 
@@ -885,7 +683,7 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
     <!-- BAND 6: FOOTER (#214e8a Ocean Card Band) -->
     <footer class="portfolio-footer">
       <div class="footer-inner">
-        <span class="footer-copy">© {{ new Date().getFullYear() }} {{ profile.full_name }} · Full-Stack Developer</span>
+        <span class="footer-copy">© {{ new Date().getFullYear() }} {{ profile.full_name }} · Web Development Student · Backend Intern at ETEC Center</span>
         <div class="footer-actions">
           <SpecularButton
             v-if="profile.github_url"
@@ -956,91 +754,6 @@ function caseStudyAccent(idx: number): 'sky' | 'ocean' | 'deep' {
         <AppIcon name="chevron-left" :size="17" class="up-chevron" />
       </SpecularButton>
     </Transition>
-
-    <!-- Project Case Study Quick-View Modal -->
-    <Teleport to="body">
-      <Transition name="material-pop">
-        <div
-          v-if="selectedProjectModal"
-          class="project-modal-backdrop"
-          @click.self="selectedProjectModal = null"
-        >
-          <div class="project-modal card" role="dialog" aria-modal="true">
-            <div class="project-modal-head">
-              <div>
-                <span class="sky-chip">{{ selectedProjectModal.version }}</span>
-                <h3 class="pm-title">{{ selectedProjectModal.title }}</h3>
-                <p class="pm-client">{{ selectedProjectModal.client_name || 'Personal' }} · {{ selectedProjectModal.role || 'Full-Stack Developer' }}</p>
-              </div>
-              <SpecularButton
-                size="sm"
-                :radius="10"
-                tint="#102f43"
-                :tint-opacity="0.6"
-                text-color="#cbf0f8"
-                line-color="#48cbe4"
-                base-color="#27617a"
-                :idle-intensity="0.4"
-                class="icon-spec-btn"
-                aria-label="Close modal"
-                @click="selectedProjectModal = null"
-              >
-                <AppIcon name="close" :size="16" />
-              </SpecularButton>
-            </div>
-
-            <p class="pm-desc">{{ selectedProjectModal.description || selectedProjectModal.summary }}</p>
-
-            <div class="case-stack-pills">
-              <span v-for="tech in selectedProjectModal.tech_stack" :key="tech" class="sky-chip">
-                {{ tech }}
-              </span>
-            </div>
-
-            <div class="pm-footer">
-              <SpecularButton
-                size="md"
-                :radius="12"
-                tint="#102f43"
-                :tint-opacity="0.65"
-                :blur="10"
-                text-color="#e5f7fc"
-                line-color="#48cbe4"
-                base-color="#27617a"
-                :intensity="1.05"
-                :idle-intensity="0.42"
-                :glow="1"
-                @click="selectedProjectModal = null; scrollToSection('contact')"
-              >
-                <AppIcon name="mail" :size="14" />
-                <span>Inquire About This Build</span>
-              </SpecularButton>
-
-              <SpecularButton
-                v-if="selectedProjectModal.live_url"
-                :href="selectedProjectModal.live_url"
-                target="_blank"
-                rel="noopener noreferrer"
-                size="md"
-                :radius="12"
-                tint="#0277b6"
-                :tint-opacity="0.45"
-                :blur="10"
-                text-color="#ffffff"
-                line-color="#cbf0f8"
-                base-color="#48cbe4"
-                :intensity="1.15"
-                :idle-intensity="0.48"
-                :glow="1.15"
-              >
-                <span>Open Live Site</span>
-                <AppIcon name="external-link" :size="14" />
-              </SpecularButton>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
   </div>
 </template>
 
@@ -1250,8 +963,7 @@ section[id] {
 /* SPECULAR GLASS BUTTON LAYOUT OVERRIDES */
 .nav-right-actions .icon-spec-btn,
 .mobile-drawer-footer .icon-spec-btn,
-.footer-actions .icon-spec-btn,
-.project-modal-head .icon-spec-btn {
+.footer-actions .icon-spec-btn {
   width: 34px;
   height: 34px;
   padding: 0;
@@ -1265,21 +977,6 @@ section[id] {
   padding: 14px 26px;
 }
 
-.case-actions .section-cta-spec,
-.recent-footer .section-cta-spec {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 14px;
-  padding: 12px 22px;
-}
-
-.carousel-row .prev-next-spec {
-  width: 46px;
-  height: 46px;
-  padding: 0;
-  flex-shrink: 0;
-}
-
 /* HERO SECTION */
 .hero-content {
   padding: 64px 0 72px;
@@ -1290,8 +987,8 @@ section[id] {
 
 .hero-grid {
   display: grid;
-  grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.25fr);
-  grid-template-areas: "portrait copy";
+  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.9fr);
+  grid-template-areas: "copy portrait";
   align-items: center;
   gap: 48px;
 }
@@ -1308,137 +1005,173 @@ section[id] {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 16px;
-}
-
-.eyebrow-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.hero-eyebrow {
-  font-family: var(--font-mono-body);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: #38bdf8;
+  gap: 10px;
 }
 
 .hero-live-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 8px;
+  padding: 6px 14px;
+  margin-bottom: 4px;
   border-radius: 999px;
-  background: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.32);
-  font-family: var(--font-mono-body);
-  font-size: 11px;
-  color: #bae6fd;
+  background: rgba(16, 47, 67, 0.62);
+  border: 1px solid rgba(156, 227, 239, 0.2);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #cbd5e1;
+}
+
+.hero-eyebrow {
+  font-family: var(--font-display);
+  font-size: clamp(1.1rem, 2vw, 1.35rem);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: #9bbcd0;
 }
 
 .live-dot {
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #10b981;
-  box-shadow: 0 0 10px #10b981;
+  background: #34d399;
+  box-shadow: 0 0 10px #34d399;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.hero-name-stage {
+  position: relative;
+  z-index: 2;
+  width: calc(100% + 14px);
+  height: 118px;
+  margin: -26px 0 -24px -14px;
 }
 
 .hero-display {
-  font-size: clamp(2.4rem, 5vw, 3.35rem);
+  font-size: clamp(2.65rem, 5.2vw, 3.75rem);
   font-weight: 700;
-  line-height: 1.08;
+  line-height: 1.05;
   letter-spacing: -0.03em;
-  color: #ffffff;
+  color: #7dd3fc;
+  background: linear-gradient(125deg, #a5f3fc 0%, #48cbe4 45%, #818cf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .hero-role {
-  font-size: 20px;
+  font-size: clamp(1.15rem, 2.2vw, 1.45rem);
+  line-height: 1.3;
   font-weight: 700;
-  color: #e0f2fe;
+  color: #ffffff;
+}
+
+.hero-role-secondary {
+  font-weight: 500;
+  color: #a9cbd6;
+}
+
+.hero-edu-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 500;
+  color: #93c5fd;
+}
+
+.hero-edu-icon {
+  color: #7dd3fc;
+  flex-shrink: 0;
 }
 
 .hero-bio {
-  font-family: var(--font-mono-body);
-  font-size: 14px;
-  line-height: 1.75;
-  color: #93c5fd;
-  max-width: 58ch;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: #b4d2df;
+  max-width: 50ch;
 }
 
 .hero-cta-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   flex-wrap: wrap;
   margin-top: 6px;
 }
 
-.hero-metrics-inline {
-  margin-top: 10px;
-  padding: 12px 18px;
-  border-radius: 12px;
-  background: rgba(33, 78, 138, 0.45);
-  border: 1px solid rgba(147, 197, 253, 0.2);
-  display: inline-flex;
+.hero-social-pills {
+  margin-top: 8px;
+  display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
-.h-metric {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.hero-social-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(16, 47, 67, 0.54);
+  border: 1px solid rgba(156, 227, 239, 0.16);
+  color: #cde6f0;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 500;
+  outline: none;
+  transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, color 160ms ease;
 }
 
-.h-metric strong {
-  font-size: 18px;
+.hero-social-pill:hover {
+  transform: translateY(-1px);
+  border-color: #48cbe4;
+  background: rgba(2, 119, 182, 0.34);
   color: #ffffff;
 }
 
-.h-metric span {
-  font-family: var(--font-mono-body);
-  font-size: 11px;
-  color: #93c5fd;
+.hero-social-pill:focus-visible {
+  border-color: #48cbe4;
+  box-shadow: 0 0 0 2px rgba(72, 203, 228, 0.45);
+  color: #ffffff;
 }
 
-.h-metric-sep {
-  width: 1px;
-  height: 28px;
-  background: rgba(147, 197, 253, 0.25);
-}
-
-/* Clean Full-Frame Portrait */
+/* Hero Lanyard Portrait Slot & Full-Section Stage */
 .hero-portrait-col {
   grid-area: portrait;
   display: flex;
   justify-content: center;
   align-items: center;
   min-width: 0;
-  overflow: visible;
+  min-height: 460px;
+  pointer-events: none;
 }
 
-.hero-lanyard {
-  position: relative;
-  top: -76px;
-  width: 100%;
-  max-width: 560px;
-  height: 680px;
-  min-height: 680px;
-  overflow: visible;
+.hero-lanyard-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
 }
 
-.hero-lanyard :deep(.lanyard-mount) {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-}
-
-.hero-lanyard :deep(canvas) {
+.hero-lanyard-stage :deep(.lanyard-mount),
+.hero-lanyard-stage :deep(canvas) {
   display: block;
   width: 100%;
   height: 100%;
@@ -1473,48 +1206,14 @@ section[id] {
   color: #ffffff;
 }
 
-/* 3D Technology Keycaps */
+/* Minimal LogoLoop Tech Pill Strip */
 .tech-strip {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-}
-
-.tech-strip-label {
-  font-family: var(--font-mono-body);
-  font-size: 13px;
-  color: #e0f2fe;
-}
-
-.tech-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.tech-grid .tech-key-spec {
+  min-width: 0;
   width: 100%;
-  padding: 14px 12px;
-  font-family: var(--font-display);
-  font-size: 15.5px;
-  font-weight: 700;
-}
-
-.tech-logo-img {
-  height: 22px;
-  width: auto;
-  max-width: 44px;
-  object-fit: contain;
-  display: block;
-  flex-shrink: 0;
-}
-
-.tech-logo-img.logo-invert {
-  filter: invert(1);
-}
-
-.tech-logo-img.logo-glow {
-  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.45));
+  max-width: 960px;
+  margin: 0 auto;
 }
 
 /* SECTION HEADERS */
@@ -1570,478 +1269,6 @@ section[id] {
   font-size: 14px;
   line-height: 1.7;
   color: #93c5fd;
-}
-
-/* CASE STUDIES */
-.case-studies-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 64px;
-}
-
-.case-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
-  gap: 44px;
-}
-
-.case-copy {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 14px;
-}
-
-.order-flip {
-  order: 2;
-}
-
-.order-visual-flip {
-  order: 1;
-}
-
-.case-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 13px;
-  border-radius: 999px;
-  font-family: var(--font-mono-body);
-  font-size: 11.5px;
-  font-weight: 700;
-}
-
-.case-tag.accent-sky {
-  background: #dff2fe;
-  color: #0369a1;
-}
-
-.case-tag.accent-ocean {
-  background: #e0f2fe;
-  color: #214e8a;
-}
-
-.case-tag.accent-deep {
-  background: #cfe6fa;
-  color: #0f2942;
-}
-
-.case-title {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  color: #0f2942;
-}
-
-.case-desc {
-  font-family: var(--font-mono-body);
-  font-size: 13.5px;
-  line-height: 1.75;
-  color: #355372;
-}
-
-.case-stack-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.sky-chip {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: #ffffff;
-  border: 1px solid #cfe6fa;
-  font-family: var(--font-mono-body);
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #0369a1;
-}
-
-.case-actions {
-  margin-top: 6px;
-}
-
-/* Mock Browser Showcase Cards */
-.case-preview-card {
-  border-radius: 16px;
-  border: 1px solid #cfe6fa;
-  background: #ffffff;
-  overflow: hidden;
-  box-shadow:
-    0 20px 42px -12px rgba(14, 74, 128, 0.18),
-    0 4px 12px rgba(14, 74, 128, 0.08);
-  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .case-preview-card:hover {
-    transform: translateY(-6px) rotateX(2deg) rotateY(-2deg);
-    box-shadow: 0 28px 54px -14px rgba(14, 165, 233, 0.25);
-  }
-}
-
-.preview-chrome {
-  padding: 10px 14px;
-  background: #edf7fe;
-  border-bottom: 1px solid #cfe6fa;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.chrome-dots {
-  display: inline-flex;
-  gap: 5px;
-}
-
-.chrome-dots span {
-  width: 9px;
-  height: 9px;
-  border-radius: 999px;
-  background: #bae6fd;
-}
-
-.chrome-url {
-  font-size: 11px;
-  color: #5c7a99;
-}
-
-.preview-body {
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.preview-sky .preview-body {
-  background: linear-gradient(155deg, #ffffff 0%, #edf7fe 100%);
-}
-
-.preview-ocean .preview-body {
-  background: linear-gradient(155deg, #ffffff 0%, #e0f2fe 100%);
-}
-
-.preview-deep .preview-body {
-  background: linear-gradient(155deg, #f5faff 0%, #dff2fe 100%);
-}
-
-.preview-header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.preview-pill {
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: #214e8a;
-  color: #e0f2fe;
-  font-size: 11.5px;
-  font-weight: 700;
-}
-
-.preview-views {
-  font-size: 11.5px;
-  color: #5c7a99;
-}
-
-.preview-mock-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.mock-bar-line {
-  height: 10px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #bae6fd 0%, #38bdf8 100%);
-}
-
-.mock-bar-line.w-80 {
-  width: 82%;
-}
-
-.mock-bar-line.w-60 {
-  width: 58%;
-  opacity: 0.7;
-}
-
-.preview-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.mock-stat {
-  padding: 12px;
-  border-radius: 10px;
-  background: #ffffff;
-  border: 1px solid #cfe6fa;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.mock-stat-lbl {
-  font-family: var(--font-mono-body);
-  font-size: 10.5px;
-  color: #5c7a99;
-}
-
-.mock-stat-val {
-  font-size: 14px;
-  color: #0f2942;
-}
-
-/* TECHNICAL SKILLS GRID */
-.skills-bento-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
-}
-
-.skill-ocean-card {
-  padding: 24px;
-  border-radius: 12px;
-  background: #173a69;
-  border: 1px solid #255a9c;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  box-shadow: 0 12px 28px -12px rgba(4, 15, 34, 0.55);
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .skill-ocean-card:hover {
-    transform: translateY(-4px);
-    border-color: #38bdf8;
-  }
-}
-
-.skill-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.skill-title-flex {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.skill-logo-box {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  background: #214e8a;
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.skill-logo-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.skill-fallback-icon {
-  color: #38bdf8;
-}
-
-.skill-card-name {
-  font-size: 18px;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.skill-card-cat {
-  font-family: var(--font-mono-body);
-  font-size: 11.5px;
-  color: #93c5fd;
-}
-
-.skill-pct-badge {
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(56, 189, 248, 0.16);
-  border: 1px solid rgba(56, 189, 248, 0.32);
-  color: #7dd3fc;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.skill-bar-track {
-  width: 100%;
-  height: 7px;
-  border-radius: 999px;
-  background: #0f2942;
-  overflow: hidden;
-}
-
-.skill-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #0ea5e9 0%, #38bdf8 65%, #bae6fd 100%);
-  transition: width 900ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.skill-note-snippet {
-  font-family: var(--font-mono-body);
-  font-size: 12px;
-  color: #cde5fc;
-}
-
-.skill-card-foot {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid #255a9c;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: var(--font-mono-body);
-  font-size: 11.5px;
-  color: #93c5fd;
-}
-
-.skill-level-label {
-  text-transform: uppercase;
-  font-weight: 700;
-  color: #e0f2fe;
-}
-
-/* RECENT WORK CAROUSEL */
-.carousel-row {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-.carousel-grid {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 28px;
-}
-
-.recent-card {
-  border-radius: 14px;
-  border: 1px solid #cfe6fa;
-  background: #ffffff;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 14px 32px -12px rgba(14, 74, 128, 0.14);
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .recent-card:hover {
-    transform: translateY(-4px);
-  }
-}
-
-.recent-media {
-  position: relative;
-  height: 210px;
-  background: linear-gradient(135deg, #214e8a 0%, #0369a1 55%, #0ea5e9 100%);
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  overflow: hidden;
-}
-
-.recent-mesh {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 82% 20%, rgba(186, 230, 253, 0.38), transparent 52%);
-  pointer-events: none;
-}
-
-.recent-float-chip {
-  position: relative;
-  z-index: 1;
-  width: fit-content;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.recent-title-preview {
-  position: relative;
-  z-index: 1;
-  color: #ffffff;
-}
-
-.recent-client {
-  font-family: var(--font-mono-body);
-  font-size: 11.5px;
-  color: #bae6fd;
-}
-
-.recent-title-preview h4 {
-  font-size: 20px;
-  font-weight: 700;
-  margin-top: 2px;
-}
-
-.recent-copy {
-  padding: 20px 22px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: 1;
-}
-
-.recent-card-title {
-  font-size: 21px;
-  font-weight: 700;
-  color: #0f2942;
-}
-
-.recent-card-summary {
-  font-family: var(--font-mono-body);
-  font-size: 13px;
-  line-height: 1.65;
-  color: #355372;
-}
-
-.recent-footer {
-  padding: 0 22px 22px;
-}
-
-.carousel-dots {
-  margin-top: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.carousel-dot-btn {
-  width: 9px;
-  height: 9px;
-  border-radius: 999px;
-  border: none;
-  background: #bae6fd;
-  transition: width 200ms ease, background-color 200ms ease;
-}
-
-.carousel-dot-btn.active {
-  width: 26px;
-  background: #0369a1;
 }
 
 /* CONTACT FORM */
@@ -2155,63 +1382,6 @@ section[id] {
   transform: rotate(90deg);
 }
 
-/* Project Quick-View Modal */
-.project-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  background: rgba(10, 28, 56, 0.56);
-  backdrop-filter: blur(6px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.project-modal {
-  width: min(560px, 100%);
-  padding: 24px;
-  background: #ffffff;
-  color: #0f2942;
-  border-radius: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.project-modal-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.pm-title {
-  font-size: 22px;
-  font-weight: 700;
-  margin-top: 8px;
-}
-
-.pm-client {
-  font-family: var(--font-mono-body);
-  font-size: 12px;
-  color: #5c7a99;
-}
-
-.pm-desc {
-  font-family: var(--font-mono-body);
-  font-size: 13.5px;
-  line-height: 1.7;
-  color: #355372;
-}
-
-.pm-footer {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
 /* INTERSECTION OBSERVER SCROLL REVEAL */
 .scroll-reveal {
   opacity: 0;
@@ -2244,37 +1414,16 @@ section[id] {
 }
 
 @media (max-width: 960px) {
-  .hero-grid,
-  .case-row,
-  .skills-bento-grid,
-  .carousel-grid {
-    grid-template-columns: 1fr;
-  }
-
   .hero-grid {
+    grid-template-columns: 1fr;
     grid-template-areas:
       "portrait"
       "copy";
     gap: 32px;
   }
 
-  .hero-lanyard {
-    top: 0;
-    height: 600px;
-    min-height: 0;
-  }
-
-  .order-flip,
-  .order-visual-flip {
-    order: initial;
-  }
-
-  .tech-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .carousel-row .prev-next-btn {
-    display: none;
+  .hero-portrait-col {
+    min-height: 430px;
   }
 }
 
@@ -2411,9 +1560,9 @@ section[id] {
       "identity"
       "bio"
       "actions"
-      "metrics";
+      "socials";
     align-items: center;
-    gap: 20px;
+    gap: 18px;
   }
 
   .hero-copy {
@@ -2422,69 +1571,57 @@ section[id] {
 
   .hero-identity {
     grid-area: identity;
-    gap: 10px;
+    gap: 8px;
   }
 
   .hero-display {
-    font-size: clamp(1.7rem, 7vw, 2.2rem);
+    font-size: clamp(2rem, 8.5vw, 2.5rem);
     overflow-wrap: anywhere;
   }
 
+  .hero-name-stage {
+    height: 94px;
+    margin: -18px 0 -16px -14px;
+  }
+
   .hero-role {
+    font-size: 17px;
+  }
+
+  .hero-eyebrow {
     font-size: 16px;
   }
 
-  .eyebrow-row {
-    align-items: flex-start;
-    gap: 6px;
+  .hero-live-pill {
+    font-size: 11.5px;
   }
 
-  .hero-eyebrow,
-  .hero-live-pill {
-    font-size: 10px;
+  .hero-edu-line {
+    font-size: 13px;
   }
 
   .hero-bio {
     grid-area: bio;
+    font-size: 14.5px;
   }
 
   .hero-cta-row {
     grid-area: actions;
   }
 
-  .hero-metrics-inline {
-    grid-area: metrics;
+  .hero-social-pills {
+    grid-area: socials;
+    gap: 8px;
   }
 
   .hero-portrait-col {
     align-self: stretch;
-  }
-
-  .hero-lanyard {
-    top: -52px;
-    height: clamp(420px, 120vw, 520px);
-    min-height: 0;
-  }
-
-  .hero-metrics-inline {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-    width: 100%;
-    padding: 12px 14px;
-  }
-
-  .h-metric-sep {
-    display: none;
+    min-height: clamp(390px, 108vw, 450px);
   }
 
   .hero-cta-row .hero-cta-btn {
     padding: 12px 20px;
     font-size: 14px;
-  }
-
-  .tech-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .section-shell,
@@ -2500,10 +1637,6 @@ section[id] {
   .scroll-reveal.from-right {
     opacity: 1 !important;
     transform: none !important;
-    transition: none !important;
-  }
-
-  .skill-bar-fill {
     transition: none !important;
   }
 }
@@ -2552,91 +1685,21 @@ section[id] {
 }
 
 .band-heading-dark,
-.band-heading-light,
-.case-title,
-.recent-card-title {
+.band-heading-light {
   color: #e5f7fc;
 }
 
-.hero-eyebrow,
-.hero-live-pill,
-.hero-bio,
-.h-metric span,
-.nav-link,
-.skill-card-cat,
-.skill-card-foot {
+.nav-link {
   color: #a9cbd6;
 }
 
-.nav-link::after,
-.skill-bar-fill {
+.nav-link::after {
   background: linear-gradient(90deg, #0277b6 0%, #48cbe4 72%, #cbf0f8 100%);
 }
 
 .band-sub-dark,
-.band-sub-light,
-.case-desc,
-.recent-card-summary {
+.band-sub-light {
   color: #a9cbd6;
-}
-
-.case-tag.accent-sky,
-.case-tag.accent-ocean,
-.case-tag.accent-deep {
-  background: rgba(2, 119, 182, 0.2);
-  color: #cbf0f8;
-}
-
-.sky-chip {
-  background: #102f43;
-  border-color: #20485e;
-  color: #9ce3ef;
-}
-
-.case-preview-card,
-.recent-card {
-  background: #0b2637;
-  border-color: #20485e;
-  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.6);
-}
-
-.preview-chrome {
-  background: #102f43;
-  border-color: #20485e;
-}
-
-.chrome-url,
-.preview-views,
-.mock-stat-lbl {
-  color: #8bb5c3;
-}
-
-.preview-sky .preview-body,
-.preview-ocean .preview-body,
-.preview-deep .preview-body {
-  background: linear-gradient(145deg, #0b2637 0%, #102f43 100%);
-}
-
-.preview-pill {
-  background: #0277b6;
-  color: #ffffff;
-}
-
-.mock-stat {
-  background: #0b2637;
-  border-color: #20485e;
-}
-
-.mock-stat-val {
-  color: #e5f7fc;
-}
-
-.carousel-dot-btn {
-  background: #27617a;
-}
-
-.carousel-dot-btn.active {
-  background: #48cbe4;
 }
 
 .ocean-input {
@@ -2647,18 +1710,6 @@ section[id] {
 
 .ocean-input::placeholder {
   color: #7898a7;
-}
-
-.project-modal {
-  background: #0b2637;
-  color: #e5f7fc;
-  border: 1px solid #27617a;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48);
-}
-
-.pm-client,
-.pm-desc {
-  color: #a9cbd6;
 }
 
 .portfolio-footer {

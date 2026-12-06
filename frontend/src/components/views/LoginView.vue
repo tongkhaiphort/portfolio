@@ -7,6 +7,7 @@ import MagicBentoStage from '@/components/effects/MagicBentoStage.vue'
 import MagicBentoCard from '@/components/effects/MagicBentoCard.vue'
 import SpecularButton from '@/components/effects/SpecularButton.vue'
 import HalftoneReveal from '@/components/effects/HalftoneReveal.vue'
+import TechText from '@/components/effects/TechText.vue'
 import defaultAvatar from '@/assets/profile-avatar.jpg'
 
 const {
@@ -172,7 +173,7 @@ async function handleSubmit(): Promise<void> {
         class="login-stage"
       >
         <div class="auth-bento-grid">
-          <!-- Left Portrait Panel -->
+          <!-- Left HalftoneReveal Portrait Panel -->
           <MagicBentoCard
             tag="aside"
             :radius="22"
@@ -184,19 +185,21 @@ async function handleSubmit(): Promise<void> {
             <HalftoneReveal
               :src="profile.avatar_url || defaultAvatar"
               fit="cover"
-              mode="color"
+              mode="mono"
               shape="dot"
               :cell-size="6"
               :angle="45"
-              paper-color="#f3f5f8"
-              :reveal-radius="150"
+              :dot-scale="0.96"
+              :ink-color="isDark ? '#0b2239' : '#0c2338'"
+              :paper-color="isDark ? '#e8f1f8' : '#f3f5f8'"
+              :contrast="1.15"
+              :brightness="0.03"
+              :reveal-radius="160"
               :softness="0.6"
-              :linger="0.9"
-              reverse
-              :wander="false"
+              :linger="1.2"
               :auto-key="false"
               click-burst
-              :intro="false"
+              intro
               class-name="showcase-halftone"
             />
           </MagicBentoCard>
@@ -213,7 +216,26 @@ async function handleSubmit(): Promise<void> {
             <div class="auth-inner">
               <div class="auth-header">
                 <span class="auth-eyebrow">AUTHENTICATION</span>
-                <h1 class="auth-title">Sign in to Workspace</h1>
+                <h1 class="sr-only">{{ profile.full_name }}</h1>
+                <div class="auth-title-stage">
+                  <TechText
+                    :text="profile.full_name"
+                    :font-weight="600"
+                    :font-size="46"
+                    :letter-spacing="-0.04"
+                    align="left"
+                    :color="isDark ? '#f1f5f9' : '#0b2239'"
+                    :accent-color="isDark ? '#48cbe4' : '#0284c7'"
+                    reveal="letter"
+                    :dash-length="4"
+                    :dash-gap="2"
+                    :specks="15"
+                    intro="none"
+                    :intro-duration="2"
+                    click-kick
+                    :guides="false"
+                  />
+                </div>
                 <p class="auth-subtitle">
                   Enter your owner credentials to access admin studio controls.
                 </p>
@@ -370,6 +392,20 @@ async function handleSubmit(): Promise<void> {
   --login-border: rgba(72, 203, 228, 0.2);
   --login-input-bg: rgba(7, 29, 44, 0.72);
   --login-input-hover: rgba(11, 38, 55, 0.9);
+  --bg-sky-atmosphere: linear-gradient(180deg, #0b2b40 0%, #071d2c 45%, #04131f 100%);
+  --bg-surface: #0b2637;
+  --surface-glass: rgba(8, 35, 52, 0.82);
+  --border-color: #20485e;
+  --border-subtle: #16384b;
+  --text-primary: #e5f7fc;
+  --text-secondary: #bbdce6;
+  --text-muted: #8bb5c3;
+  --text-subtle: #658d9d;
+  --accent-primary: #0277b6;
+  --accent-primary-top: #48cbe4;
+  --accent-soft: rgba(72, 203, 228, 0.16);
+  --accent-soft-border: rgba(203, 240, 248, 0.32);
+  --accent-text: #8de0ee;
   position: relative;
   min-height: 100vh;
   display: flex;
@@ -385,6 +421,20 @@ async function handleSubmit(): Promise<void> {
   --login-border: rgba(2, 119, 182, 0.16);
   --login-input-bg: rgba(255, 255, 255, 0.9);
   --login-input-hover: #ffffff;
+  --bg-sky-atmosphere: linear-gradient(180deg, #cbf0f8 0%, #e0f5fa 240px, #edf9fc 600px, #f5fbfd 100%);
+  --bg-surface: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.68);
+  --border-color: #c5e8ef;
+  --border-subtle: #e1f1f5;
+  --text-primary: #08283b;
+  --text-secondary: #31596b;
+  --text-muted: #557789;
+  --text-subtle: #7898a7;
+  --accent-primary: #0277b6;
+  --accent-primary-top: #48cbe4;
+  --accent-soft: #cbf0f8;
+  --accent-soft-border: #9cdeeb;
+  --accent-text: #035d8c;
 }
 
 .login-backdrop {
@@ -554,7 +604,7 @@ async function handleSubmit(): Promise<void> {
   align-items: stretch;
 }
 
-/* Full Portrait Panel */
+/* Full Halftone Portrait Panel */
 .showcase-card {
   min-height: 540px;
 }
@@ -568,9 +618,13 @@ async function handleSubmit(): Promise<void> {
   flex: 1;
   width: 100%;
   height: 100%;
-  background: #f3f5f8;
+  background: #e8f1f8;
   border-radius: inherit;
-  cursor: pointer;
+  cursor: crosshair;
+}
+
+.login-page.is-light :deep(.showcase-halftone) {
+  background: #f3f5f8;
 }
 
 /* Auth Card Panel */
@@ -620,12 +674,23 @@ async function handleSubmit(): Promise<void> {
   color: var(--accent-text);
 }
 
-.auth-title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 750;
-  letter-spacing: -0.025em;
-  color: var(--text-primary);
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.auth-title-stage {
+  position: relative;
+  width: calc(100% + 28px);
+  height: 82px;
+  margin: -10px -14px -8px;
 }
 
 .auth-subtitle {
@@ -984,6 +1049,11 @@ async function handleSubmit(): Promise<void> {
 
   .login-main {
     padding: 18px 14px 28px;
+  }
+
+  .auth-title-stage {
+    height: 70px;
+    margin: -8px -14px -6px;
   }
 
   .brand-pill-sep,

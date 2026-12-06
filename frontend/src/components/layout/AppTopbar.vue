@@ -14,6 +14,7 @@ const {
   tasks,
   projects,
   skills,
+  scheduleEntries,
   contacts,
   unreadMessagesCount,
   setNav,
@@ -29,6 +30,7 @@ const breadcrumbMap: Record<NavSectionId, { group: string; page: string }> = {
   dashboard: { group: 'Dashboard', page: 'Overview' },
   todos: { group: 'Workspace', page: 'Todo List' },
   calendar: { group: 'Workspace', page: 'Calendar' },
+  schedule: { group: 'Workspace', page: 'Weekly Schedule' },
   profile: { group: 'Portfolio', page: 'My Profile' },
   projects: { group: 'Portfolio', page: 'Projects' },
   skills: { group: 'Portfolio', page: 'Skills' },
@@ -61,7 +63,22 @@ const searchResults = computed(() => {
     .slice(0, 2)
     .map((s) => ({ id: `s-${s.id}`, label: s.name, type: 'Skill', nav: 'skills' as NavSectionId }))
 
-  return [...matchedTasks, ...matchedProjects, ...matchedSkills]
+  const matchedSchedules = scheduleEntries.value
+    .filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        (item.location ?? '').toLowerCase().includes(q) ||
+        (item.subtitle ?? '').toLowerCase().includes(q),
+    )
+    .slice(0, 2)
+    .map((item) => ({
+      id: `sch-${item.id}`,
+      label: `${item.start_time} · ${item.title}`,
+      type: 'Schedule',
+      nav: 'schedule' as NavSectionId,
+    }))
+
+  return [...matchedTasks, ...matchedSchedules, ...matchedProjects, ...matchedSkills]
 })
 
 function handleSidebarToggle(): void {
@@ -239,13 +256,13 @@ onUnmounted(() => {
   right: 0;
   bottom: -14px;
   height: 14px;
-  background: linear-gradient(180deg, rgba(14, 74, 128, 0.06) 0%, transparent 100%);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.04) 0%, transparent 100%);
   pointer-events: none;
 }
 
 :root[data-theme='dark'] .topbar {
   background: var(--surface-glass);
-  border-bottom-color: rgba(186, 230, 253, 0.14);
+  border-bottom-color: rgba(255, 255, 255, 0.07);
 }
 
 .topbar-left {

@@ -12,6 +12,7 @@ import {
   initialHeatmapSlots,
   initialProfile,
   initialProjects,
+  initialScheduleEntries,
   initialScheduleEvent,
   initialSettings,
   initialSkills,
@@ -28,6 +29,9 @@ import type {
   Profile,
   Project,
   QueueFilter,
+  ScheduleColor,
+  ScheduleEntry,
+  ScheduleGroup,
   Skill,
   SkillExperienceNote,
   Task,
@@ -130,6 +134,7 @@ const STORAGE_KEYS = {
   education: 'novaportfolio.education.v1',
   certificates: 'novaportfolio.certificates.v1',
   contacts: 'novaportfolio.contacts.v1',
+  schedules: 'novaportfolio.schedules.v1',
 } as const
 
 function loadPersistedData<T>(key: string, fallback: T): T {
@@ -271,6 +276,136 @@ function loadInitialProfile(): Profile {
         }
       }
 
+      const copyV2Key = 'novaportfolio.portfolio_copy_v2'
+      if (!window.localStorage.getItem(copyV2Key)) {
+        window.localStorage.setItem(copyV2Key, '1')
+        if (
+          loaded.role_title === 'Full-Stack Developer' ||
+          loaded.bio.includes('7+ years of experience') ||
+          loaded.full_name === 'Phort Tongkhai'
+        ) {
+          loaded = {
+            ...loaded,
+            full_name: initialProfile.full_name,
+            initials: initialProfile.initials,
+            role_title: initialProfile.role_title,
+            headline: initialProfile.headline,
+            tagline: initialProfile.tagline,
+            bio: initialProfile.bio,
+            email: initialProfile.email,
+            location: initialProfile.location,
+            years_of_experience: initialProfile.years_of_experience,
+          }
+          mutated = true
+        }
+        window.localStorage.setItem(STORAGE_KEYS.projects, JSON.stringify(initialProjects))
+        window.localStorage.setItem(STORAGE_KEYS.skills, JSON.stringify(initialSkills))
+        window.localStorage.setItem(STORAGE_KEYS.experiences, JSON.stringify(initialExperiences))
+        window.localStorage.setItem(STORAGE_KEYS.education, JSON.stringify(initialEducation))
+        window.localStorage.setItem(STORAGE_KEYS.certificates, JSON.stringify(initialCertificates))
+      }
+
+      const copyV3Key = 'novaportfolio.portfolio_copy_v3'
+      if (!window.localStorage.getItem(copyV3Key)) {
+        window.localStorage.setItem(copyV3Key, '1')
+        const rawProjects = window.localStorage.getItem(STORAGE_KEYS.projects)
+        if (rawProjects) {
+          try {
+            const existing = JSON.parse(rawProjects) as Project[]
+            if (Array.isArray(existing)) {
+              const cleaned = existing.map((p) =>
+                p.slug === 'personal-portfolio-task-dashboard' && p.live_url === 'https://novaportfolio.dev'
+                  ? { ...p, live_url: null }
+                  : p,
+              )
+              const existingMovie = cleaned.find(
+                (p) =>
+                  p.live_url === 'https://vue-movie-app-roan.vercel.app/' ||
+                  p.slug === 'vue-movie-app',
+              )
+              const defaultMovie = initialProjects.find((p) => p.slug === 'vue-movie-app')
+              const others = cleaned.filter(
+                (p) =>
+                  p.live_url !== 'https://vue-movie-app-roan.vercel.app/' &&
+                  p.slug !== 'vue-movie-app',
+              )
+              const movieItem = existingMovie ? { ...defaultMovie, ...existingMovie } : defaultMovie
+              if (movieItem) {
+                window.localStorage.setItem(STORAGE_KEYS.projects, JSON.stringify([movieItem, ...others]))
+              }
+            }
+          } catch {
+            // Keep existing local projects on parse failure
+          }
+        }
+      }
+
+      const copyV4Key = 'novaportfolio.portfolio_copy_v4'
+      if (!window.localStorage.getItem(copyV4Key)) {
+        window.localStorage.setItem(copyV4Key, '1')
+        const rawProjects = window.localStorage.getItem(STORAGE_KEYS.projects)
+        if (rawProjects) {
+          try {
+            const existing = JSON.parse(rawProjects) as Project[]
+            if (Array.isArray(existing)) {
+              const updated = existing.map((p) =>
+                p.slug === 'vue-movie-app' && p.title === 'Vue Movie App'
+                  ? { ...p, title: 'CinemaGo — Vue Movie App' }
+                  : p,
+              )
+              window.localStorage.setItem(STORAGE_KEYS.projects, JSON.stringify(updated))
+            }
+          } catch {
+            // Keep existing local projects on parse failure
+          }
+        }
+      }
+
+      const copyV5Key = 'novaportfolio.portfolio_copy_v5'
+      if (!window.localStorage.getItem(copyV5Key)) {
+        window.localStorage.setItem(copyV5Key, '1')
+        if (
+          loaded.bio.includes('I started with frontend development') ||
+          loaded.role_title === 'Web Development Student · Backend Intern at ETEC Center'
+        ) {
+          loaded = {
+            ...loaded,
+            role_title: initialProfile.role_title,
+            headline: initialProfile.headline,
+            tagline: initialProfile.tagline,
+            bio: initialProfile.bio,
+          }
+          mutated = true
+        }
+      }
+
+      const copyV6Key = 'novaportfolio.portfolio_copy_v6'
+      if (!window.localStorage.getItem(copyV6Key)) {
+        window.localStorage.setItem(copyV6Key, '1')
+        loaded = {
+          ...loaded,
+          linkedin_url: initialProfile.linkedin_url,
+          facebook_url: initialProfile.facebook_url,
+          telegram_url: initialProfile.telegram_url,
+          twitter_url: null,
+        }
+        mutated = true
+      }
+
+      const copyV7Key = 'novaportfolio.portfolio_copy_v7'
+      if (!window.localStorage.getItem(copyV7Key)) {
+        window.localStorage.setItem(copyV7Key, '1')
+        loaded = {
+          ...loaded,
+          role_title: initialProfile.role_title,
+          headline: initialProfile.headline,
+          tagline: initialProfile.tagline,
+          bio: initialProfile.bio,
+        }
+        mutated = true
+        window.localStorage.setItem(STORAGE_KEYS.education, JSON.stringify(initialEducation))
+      }
+
       if (mutated) persistData(STORAGE_KEYS.profile, loaded)
     } catch {
       // Ignore storage access errors cleanly
@@ -305,6 +440,9 @@ const activityLogs = ref(structuredClone(initialActivityLogs))
 const settings = ref(structuredClone(initialSettings))
 const heatmapSlots = ref(structuredClone(initialHeatmapSlots))
 const scheduleEvent = ref(structuredClone(initialScheduleEvent))
+const scheduleEntries = ref<ScheduleEntry[]>(
+  loadPersistedData(STORAGE_KEYS.schedules, initialScheduleEntries),
+)
 
 const createModalMode = ref<'task' | 'project' | null>(null)
 const previousTasksSnapshot = ref<Task[]>([])
@@ -495,12 +633,15 @@ export function useDashboardState() {
         1,
         Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0),
       )
-      backendConnected.value = Boolean(response.data?.ok ?? true)
-      backendLatencyMs.value = elapsed
+      const isHealthy = Boolean(
+        response.data && typeof response.data === 'object' && response.data.ok === true,
+      )
+      backendConnected.value = isHealthy
+      backendLatencyMs.value = isHealthy ? elapsed : null
       if (!isAuthenticated.value || authMode.value === 'checking') {
-        authMode.value = backendConnected.value ? 'sanctum' : 'offline'
+        authMode.value = isHealthy ? 'sanctum' : 'offline'
       }
-      return true
+      return isHealthy
     } catch {
       backendConnected.value = false
       backendLatencyMs.value = null
@@ -527,8 +668,22 @@ export function useDashboardState() {
         contacts.value = response.data.recent_contacts
         persistData(STORAGE_KEYS.contacts, contacts.value)
       }
+      await fetchSchedulesFromApi()
     } catch {
       // Keep local workspace state if summary sync fails
+    }
+  }
+
+  async function fetchSchedulesFromApi(): Promise<void> {
+    if (!isAuthenticated.value || authMode.value === 'offline') return
+    try {
+      const res = await apiClient.get<ScheduleEntry[]>('/schedules', { timeout: 5000 })
+      if (Array.isArray(res.data) && res.data.length > 0) {
+        scheduleEntries.value = res.data
+        persistData(STORAGE_KEYS.schedules, scheduleEntries.value)
+      }
+    } catch {
+      // Keep local persisted schedule entries if backend schedule table is empty or unreachable
     }
   }
 
@@ -634,33 +789,52 @@ export function useDashboardState() {
       authMode.value = 'sanctum'
     } catch (error) {
       if (axios.isAxiosError(error) && error.response) {
-        backendConnected.value = true
-        const data = error.response.data as {
-          message?: string
-          errors?: { email?: string[]; password?: string[] }
-        } | undefined
-        const msg =
-          data?.errors?.email?.[0] ||
-          data?.errors?.password?.[0] ||
-          data?.message ||
-          'Invalid workspace email or passphrase.'
-        return { ok: false, error: msg }
+        const status = error.response.status
+        const rawData = error.response.data
+        const data =
+          rawData && typeof rawData === 'object'
+            ? (rawData as {
+                message?: string
+                errors?: { email?: string[]; password?: string[] }
+              })
+            : undefined
+
+        if (status < 500) {
+          backendConnected.value = true
+          const msg =
+            data?.errors?.email?.[0] ||
+            data?.errors?.password?.[0] ||
+            data?.message ||
+            'Invalid workspace email or passphrase.'
+          return { ok: false, error: msg }
+        }
+
+        // Vite dev proxy returns HTTP 500/502 with non-JSON body when Laravel :8000 is down
+        if (data?.message) {
+          backendConnected.value = false
+          backendLatencyMs.value = null
+          return { ok: false, error: data.message }
+        }
       }
 
-      // Network offline fallback when backend API server is not running
+      // Network / proxy unreachable when Laravel API server is not running
+      backendConnected.value = false
+      backendLatencyMs.value = null
+      authMode.value = 'offline'
+
       const allowedOfflineEmails = new Set([
         'admin@example.com',
         initialProfile.email.toLowerCase(),
         profile.value.email.toLowerCase(),
       ])
       if (!allowedOfflineEmails.has(email) || password !== 'admin@123') {
-        return { ok: false, error: 'Invalid workspace email or passphrase.' }
+        return {
+          ok: false,
+          error: 'Laravel API server is offline (port 8000). Run php artisan serve in backend.',
+        }
       }
       sessionToken = `nvp_local_${Date.now().toString(36)}`
       authSource = 'Offline fallback'
-      backendConnected.value = false
-      backendLatencyMs.value = null
-      authMode.value = 'offline'
     }
 
     const sessionRecord = JSON.stringify({ token: sessionToken, email: resolvedEmail })
@@ -994,6 +1168,148 @@ export function useDashboardState() {
       task.due_label = parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     }
     notify(`Rescheduled ${task.code} to ${task.due_label}`)
+  }
+
+  function addScheduleEntry(payload: {
+    title: string
+    subtitle?: string | null
+    schedule_group?: ScheduleGroup
+    day_of_week?: number | null
+    days_of_week?: number[]
+    start_time: string
+    end_time: string
+    location?: string | null
+    instructor?: string | null
+    category?: string | null
+    color?: ScheduleColor
+    spans_all_days?: boolean
+    specific_date?: string | null
+    notes?: string | null
+    is_active?: boolean
+  }): ScheduleEntry[] {
+    const title = payload.title.trim()
+    if (!title) return []
+
+    const spansAll = Boolean(payload.spans_all_days)
+    const targetDays =
+      spansAll
+        ? [null]
+        : Array.isArray(payload.days_of_week) && payload.days_of_week.length > 0
+          ? payload.days_of_week
+          : [payload.day_of_week ?? 1]
+
+    const baseId = Date.now()
+    const created: ScheduleEntry[] = targetDays.map((day, index) => ({
+      id: baseId + index,
+      title,
+      subtitle: payload.subtitle?.trim() || payload.location?.trim() || null,
+      schedule_group: payload.schedule_group ?? 'school',
+      day_of_week: spansAll ? null : day,
+      start_time: payload.start_time,
+      end_time: payload.end_time,
+      location: payload.location?.trim() || null,
+      instructor: payload.instructor?.trim() || null,
+      category: payload.category?.trim() || null,
+      color: payload.color ?? 'blue',
+      spans_all_days: spansAll,
+      specific_date: payload.specific_date || null,
+      notes: payload.notes?.trim() || null,
+      is_active: payload.is_active !== false,
+      sort_order: scheduleEntries.value.length + index + 1,
+    }))
+
+    scheduleEntries.value.push(...created)
+    persistData(STORAGE_KEYS.schedules, scheduleEntries.value)
+    notify(created.length > 1 ? `Added "${title}" across ${created.length} days` : `Added "${title}" to schedule`)
+
+    if (isAuthenticated.value && authMode.value === 'sanctum') {
+      void apiClient
+        .post<{ data?: ScheduleEntry; items?: ScheduleEntry[] }>('/schedules', {
+          ...payload,
+          title,
+          subtitle: payload.subtitle?.trim() || payload.location?.trim() || null,
+          day_of_week: spansAll ? null : targetDays[0],
+          days_of_week: !spansAll && targetDays.length > 1 ? targetDays : undefined,
+        })
+        .then((res) => {
+          const serverItems = Array.isArray(res.data?.items)
+            ? res.data.items
+            : res.data?.data
+              ? [res.data.data]
+              : []
+          if (serverItems.length > 0) {
+            created.forEach((localItem, idx) => {
+              const serverMatch = serverItems[idx]
+              if (serverMatch) {
+                const target = scheduleEntries.value.find((e) => e.id === localItem.id)
+                if (target) Object.assign(target, serverMatch)
+              }
+            })
+            persistData(STORAGE_KEYS.schedules, scheduleEntries.value)
+          }
+        })
+        .catch(() => {
+          // Keep local entry when API is unavailable
+        })
+    }
+
+    return created
+  }
+
+  function updateScheduleEntry(id: number, patch: Partial<ScheduleEntry>, message = 'Schedule updated'): void {
+    const idx = scheduleEntries.value.findIndex((item) => item.id === id)
+    if (idx === -1) return
+    const nextSpans = patch.spans_all_days ?? scheduleEntries.value[idx]!.spans_all_days
+    const nextPatch: Partial<ScheduleEntry> = {
+      ...patch,
+      day_of_week: nextSpans
+        ? null
+        : patch.day_of_week !== undefined
+          ? patch.day_of_week
+          : scheduleEntries.value[idx]!.day_of_week,
+    }
+    scheduleEntries.value[idx] = { ...scheduleEntries.value[idx]!, ...nextPatch }
+    persistData(STORAGE_KEYS.schedules, scheduleEntries.value)
+    if (message) notify(message)
+
+    if (isAuthenticated.value && authMode.value === 'sanctum') {
+      void apiClient.patch(`/schedules/${id}`, nextPatch).catch(() => {
+        // Ignore when updating seeded local-only ID
+      })
+    }
+  }
+
+  function deleteScheduleEntry(id: number): void {
+    const target = scheduleEntries.value.find((item) => item.id === id)
+    scheduleEntries.value = scheduleEntries.value.filter((item) => item.id !== id)
+    persistData(STORAGE_KEYS.schedules, scheduleEntries.value)
+    notify(target ? `Removed "${target.title}"` : 'Schedule item removed')
+
+    if (isAuthenticated.value && authMode.value === 'sanctum') {
+      void apiClient.delete(`/schedules/${id}`).catch(() => {
+        // Ignore when deleting local-only ID
+      })
+    }
+  }
+
+  function restoreDefaultSchedules(): void {
+    scheduleEntries.value = structuredClone(initialScheduleEntries)
+    persistData(STORAGE_KEYS.schedules, scheduleEntries.value)
+    notify('Restored default school & daily schedule')
+
+    if (isAuthenticated.value && authMode.value === 'sanctum') {
+      void apiClient
+        .post<{ data?: ScheduleEntry[] }>('/schedules/defaults')
+        .then((res) => {
+          if (Array.isArray(res.data?.data) && res.data.data.length > 0) {
+            scheduleEntries.value = res.data.data
+            persistData(STORAGE_KEYS.schedules, scheduleEntries.value)
+          }
+        })
+        .catch(() => {
+          // Keep default clone offline
+        })
+    }
   }
 
   function addTask(payload: {
@@ -1633,6 +1949,7 @@ export function useDashboardState() {
     settings,
     heatmapSlots,
     scheduleEvent,
+    scheduleEntries,
     createModalMode,
     toastMessage,
     sprintGoalPercent,
@@ -1666,6 +1983,11 @@ export function useDashboardState() {
     updateTask,
     moveTaskStatus,
     rescheduleTask,
+    fetchSchedulesFromApi,
+    addScheduleEntry,
+    updateScheduleEntry,
+    deleteScheduleEntry,
+    restoreDefaultSchedules,
     addSubtask,
     deleteSubtask,
     deleteTask,

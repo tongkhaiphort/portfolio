@@ -1438,13 +1438,13 @@ onUnmounted(() => {
 
 .ui-line.wide {
   width: 90%;
-  background: #38bdf8;
+  background: #1d4ed8;
 }
 
 .ui-chart {
   flex: 1;
   border-radius: 3px;
-  background: linear-gradient(90deg, rgba(56, 189, 248, 0.35), rgba(14, 165, 233, 0.5));
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.4), rgba(29, 78, 216, 0.6));
 }
 
 .laptop-frame {

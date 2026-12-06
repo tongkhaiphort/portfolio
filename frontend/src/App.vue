@@ -10,6 +10,7 @@ import ActivityStreamCard from '@/components/dashboard/ActivityStreamCard.vue'
 import QuickCreateModal from '@/components/modals/QuickCreateModal.vue'
 import TodoView from '@/components/views/TodoView.vue'
 import CalendarView from '@/components/views/CalendarView.vue'
+import ScheduleView from '@/components/views/ScheduleView.vue'
 import WorkspaceViews from '@/components/views/WorkspaceViews.vue'
 import PublicPortfolioView from '@/components/views/PublicPortfolioView.vue'
 import LoginView from '@/components/views/LoginView.vue'
@@ -50,7 +51,7 @@ function shareSnapshot(): void {
         <MagicBentoStage
           v-if="activeNav === 'dashboard'"
           :theme="isDark ? 'dark' : 'light'"
-          :glow-color="isDark ? '#38bdf8' : '#0284c7'"
+          :glow-color="isDark ? '#2563eb' : '#1d4ed8'"
           :enable-scroll-light="true"
           :enable-border-glow="true"
           :enable-spotlight="true"
@@ -58,7 +59,7 @@ function shareSnapshot(): void {
           :spotlight-radius="340"
           :scroll-light-radius="480"
         >
-          <MagicBentoCard :radius="18" :enable-stars="isDark" glow-color="#93e6fb" class="hero-bento-card">
+          <MagicBentoCard :radius="18" :enable-stars="isDark" glow-color="#3b82f6" class="hero-bento-card">
             <div class="greeting-bar sky-hero">
               <div class="greeting-copy">
                 <span class="greeting-eyebrow">WORKSPACE OVERVIEW · LIVE SYNC</span>
@@ -126,6 +127,7 @@ function shareSnapshot(): void {
 
         <TodoView v-else-if="activeNav === 'todos'" />
         <CalendarView v-else-if="activeNav === 'calendar'" />
+        <ScheduleView v-else-if="activeNav === 'schedule'" />
         <WorkspaceViews v-else />
       </main>
     </div>
@@ -184,14 +186,16 @@ function shareSnapshot(): void {
 }
 
 .sky-hero {
-  background: linear-gradient(125deg, #03045e 0%, #0277b6 52%, #48cbe4 100%);
+  background: radial-gradient(circle at 88% 18%, rgba(37, 99, 235, 0.28) 0%, transparent 52%),
+    linear-gradient(125deg, #1a1a1f 0%, #242429 60%, #1c1c21 100%);
   border-radius: inherit;
   padding: 18px 22px;
   color: #ffffff;
 }
 
 :root[data-theme='dark'] .sky-hero {
-  background: linear-gradient(125deg, #03045e 0%, #063e65 56%, #0277b6 100%);
+  background: radial-gradient(circle at 88% 18%, rgba(29, 78, 216, 0.22) 0%, transparent 52%),
+    linear-gradient(125deg, #18181c 0%, #141417 60%, #121215 100%);
 }
 
 .hero-bento-card :deep(.mb-stage-card__body) {
@@ -208,7 +212,7 @@ function shareSnapshot(): void {
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  color: rgba(203, 240, 248, 0.88);
+  color: #60a5fa;
 }
 
 .greeting-title {
@@ -218,51 +222,78 @@ function shareSnapshot(): void {
   letter-spacing: -0.028em;
   font-optical-sizing: auto;
   color: #ffffff;
-  text-shadow: 0 1px 2px rgba(12, 35, 68, 0.25);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 .sky-hero .btn {
-  border-color: rgba(255, 255, 255, 0.65);
-  background: linear-gradient(180deg, #ffffff 0%, #eaf6ff 100%);
-  color: #0c2340;
+  border-color: rgba(255, 255, 255, 0.7);
+  background: linear-gradient(180deg, #ffffff 0%, #eff6ff 100%);
+  color: #18181b;
   box-shadow:
     inset 0 1px 0 #ffffff,
-    0 3px 0 rgba(12, 58, 112, 0.28),
-    0 6px 14px -3px rgba(12, 35, 68, 0.22);
+    0 3px 0 rgba(9, 9, 11, 0.45),
+    0 6px 14px -3px rgba(0, 0, 0, 0.35);
 }
 
 .sky-hero .btn:hover {
   border-color: #ffffff;
   box-shadow:
     inset 0 1px 0 #ffffff,
-    0 4px 0 rgba(12, 58, 112, 0.32),
-    0 8px 18px -3px rgba(12, 35, 68, 0.28);
+    0 4px 0 rgba(9, 9, 11, 0.5),
+    0 8px 18px -3px rgba(0, 0, 0, 0.42);
 }
 
 .sky-hero .btn:active {
-  box-shadow: 0 1px 0 rgba(12, 58, 112, 0.28);
+  box-shadow: 0 1px 0 rgba(9, 9, 11, 0.45);
 }
 
-.sky-hero .btn-primary {
-  background: linear-gradient(180deg, #132c4e 0%, #071629 100%);
-  border-color: #0f2942;
+:root[data-theme='dark'] .sky-hero .btn {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, #27272d 0%, #1e1e23 100%);
+  color: #f4f4f6;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 3px 0 #09090b,
+    0 6px 14px -3px rgba(0, 0, 0, 0.48);
+}
+
+:root[data-theme='dark'] .sky-hero .btn:hover {
+  border-color: rgba(59, 130, 246, 0.45);
+  background: linear-gradient(180deg, #2e2e35 0%, #232329 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 4px 0 #09090b,
+    0 8px 18px -3px rgba(29, 78, 216, 0.25);
+}
+
+:root[data-theme='dark'] .sky-hero .btn:active {
+  box-shadow: 0 1px 0 #09090b;
+}
+
+.sky-hero .btn-primary,
+:root[data-theme='dark'] .sky-hero .btn-primary {
+  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+  border-color: #1e40af;
   color: #ffffff;
   box-shadow:
-    inset 0 1px 0 rgba(203, 240, 248, 0.22),
-    0 3px 0 #030b16,
-    0 7px 16px -3px rgba(7, 22, 41, 0.42);
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 3px 0 #172554,
+    0 7px 16px -3px rgba(29, 78, 216, 0.45);
 }
 
-.sky-hero .btn-primary:hover {
-  background: linear-gradient(180deg, #18365e 0%, #0b1f38 100%);
+.sky-hero .btn-primary:hover,
+:root[data-theme='dark'] .sky-hero .btn-primary:hover {
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  border-color: #1d4ed8;
   box-shadow:
-    inset 0 1px 0 rgba(203, 240, 248, 0.28),
-    0 4px 0 #030b16,
-    0 10px 20px -3px rgba(7, 22, 41, 0.48);
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 4px 0 #172554,
+    0 10px 20px -3px rgba(37, 99, 235, 0.52);
 }
 
-.sky-hero .btn-primary:active {
-  box-shadow: 0 1px 0 #030b16;
+.sky-hero .btn-primary:active,
+:root[data-theme='dark'] .sky-hero .btn-primary:active {
+  box-shadow: 0 1px 0 #172554;
 }
 
 .quick-actions {
@@ -296,11 +327,11 @@ function shareSnapshot(): void {
   bottom: 22px;
   padding: 10px 15px;
   border-radius: 12px;
-  background: linear-gradient(135deg, rgba(30, 75, 133, 0.92) 0%, rgba(16, 42, 80, 0.96) 100%);
+  background: linear-gradient(135deg, rgba(24, 24, 28, 0.96) 0%, rgba(16, 16, 19, 0.98) 100%);
   backdrop-filter: blur(14px) saturate(180%);
   -webkit-backdrop-filter: blur(14px) saturate(180%);
-  border: 1px solid rgba(186, 230, 253, 0.38);
-  border-top-color: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(59, 130, 246, 0.38);
+  border-top-color: rgba(255, 255, 255, 0.16);
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 600;

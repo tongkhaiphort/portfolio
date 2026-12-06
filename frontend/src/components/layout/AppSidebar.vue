@@ -26,6 +26,7 @@ const workspaceItems = computed<NavItem[]>(() => [
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
   { id: 'todos', label: 'Todo List', icon: 'check-circle', badge: pendingTodosCount.value },
   { id: 'calendar', label: 'Calendar', icon: 'calendar' },
+  { id: 'schedule', label: 'Weekly Schedule', icon: 'clock' },
 ])
 
 const portfolioItems = computed<NavItem[]>(() => [
@@ -213,12 +214,12 @@ const systemItems: NavItem[] = [
   width: 29px;
   height: 29px;
   border-radius: 8px;
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  background: linear-gradient(180deg, #2563eb 0%, #1e40af 100%);
   color: #ffffff;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 2px 0 #0369a1,
-    0 4px 12px rgba(14, 165, 233, 0.42);
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 2px 0 #172554,
+    0 4px 12px rgba(29, 78, 216, 0.42);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -235,9 +236,9 @@ const systemItems: NavItem[] = [
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 5px;
-  background: rgba(224, 242, 254, 0.14);
-  color: #e0f2fe;
-  border: 1px solid rgba(224, 242, 254, 0.22);
+  background: rgba(29, 78, 216, 0.22);
+  color: #93c5fd;
+  border: 1px solid rgba(59, 130, 246, 0.34);
 }
 
 .sidebar-nav {
@@ -272,7 +273,7 @@ const systemItems: NavItem[] = [
   border-radius: 9px;
   border: 1px solid transparent;
   background: transparent;
-  color: #cde5fc;
+  color: #a1a1aa;
   font-size: 13px;
   font-weight: 500;
   text-align: left;
@@ -286,8 +287,8 @@ const systemItems: NavItem[] = [
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f4f6;
 }
 
 .nav-item:active {
@@ -296,16 +297,16 @@ const systemItems: NavItem[] = [
 
 .nav-item.active {
   background: var(--sidebar-active-bg);
-  border-color: rgba(224, 242, 254, 0.38);
+  border-color: rgba(255, 255, 255, 0.12);
   color: var(--sidebar-text-active);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 2px 0 rgba(12, 35, 68, 0.45),
-    0 4px 14px rgba(14, 165, 233, 0.24);
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 0 rgba(0, 0, 0, 0.5),
+    0 4px 14px rgba(0, 0, 0, 0.35);
 }
 
 .nav-item.active .nav-icon-wrap {
-  color: #e0f2fe;
+  color: #3b82f6;
 }
 
 .nav-icon-wrap {
@@ -338,9 +339,9 @@ const systemItems: NavItem[] = [
 }
 
 .nav-badge.badge-sky {
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
   color: #ffffff;
-  box-shadow: 0 1px 0 #0369a1;
+  box-shadow: 0 1px 0 #172554;
 }
 
 .nav-badge.badge-alert {
@@ -386,12 +387,12 @@ const systemItems: NavItem[] = [
   width: 30px;
   height: 30px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   color: #ffffff;
   font-size: 11px;
   font-weight: 600;
-  box-shadow: 0 2px 6px rgba(14, 165, 233, 0.42);
+  box-shadow: 0 2px 6px rgba(29, 78, 216, 0.4);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -421,7 +422,7 @@ const systemItems: NavItem[] = [
 
 .user-role {
   font-size: 11px;
-  color: #bae6fd;
+  color: #a1a1aa;
   line-height: 1.25;
 }
 
@@ -431,7 +432,7 @@ const systemItems: NavItem[] = [
   border-radius: 6px;
   border: none;
   background: transparent;
-  color: #bae6fd;
+  color: #a1a1aa;
   display: inline-flex;
   align-items: center;
   justify-content: center;

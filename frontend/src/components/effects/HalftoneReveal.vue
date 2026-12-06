@@ -497,7 +497,7 @@ function getSettings() {
 function mountRenderer(imageSrc: string): void {
   cleanupFn?.()
   cleanupFn = null
-  showFallback.value = true
+  showFallback.value = Boolean(props.reverse)
 
   const container = containerRef.value
   const canvas = canvasRef.value
@@ -508,11 +508,17 @@ function mountRenderer(imageSrc: string): void {
     stencil: false,
     preserveDrawingBuffer: false,
   })
-  if (!container || !canvas || !gl) return
+  if (!container || !canvas || !gl) {
+    showFallback.value = true
+    return
+  }
 
   const maskProgram = link(gl, MASK)
   const viewProgram = link(gl, VIEW)
-  if (!maskProgram || !viewProgram) return
+  if (!maskProgram || !viewProgram) {
+    showFallback.value = true
+    return
+  }
 
   const maskUniforms = locate(gl, maskProgram, [
     'uPrevious',

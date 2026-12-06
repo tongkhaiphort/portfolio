@@ -82,11 +82,11 @@ const dragOverIso = ref<string | null>(null)
 const dayQuickTitle = ref('')
 
 const taskStreams = ref([
-  { id: 'sprint', label: 'Sprint Backlog', tag: '#DesignOps', color: '#0284c7', checked: true },
+  { id: 'sprint', label: 'Sprint Backlog', tag: '#DesignOps', color: '#1e40af', checked: true },
   { id: 'api', label: 'API & Backend', tag: '#API', color: '#d97706', checked: true },
   { id: 'security', label: 'Security & Auth', tag: '#Security', color: '#ef4444', checked: true },
-  { id: 'frontend', label: 'Frontend UI/UX', tag: '#Frontend', color: '#0ea5e9', checked: true },
-  { id: 'assets', label: 'Deployments', tag: '#Assets', color: '#38bdf8', checked: true },
+  { id: 'frontend', label: 'Frontend UI/UX', tag: '#Frontend', color: '#1d4ed8', checked: true },
+  { id: 'assets', label: 'Deployments', tag: '#Assets', color: '#3b82f6', checked: true },
 ])
 
 const enabledStreamTags = computed(
