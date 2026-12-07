@@ -136,4 +136,12 @@ class User extends Authenticatable
     {
         return $this->hasMany(Setting::class);
     }
+
+    /**
+     * Get the weekly and daily schedule entries owned by the user.
+     */
+    public function schedules(): HasMany
+    {
+        return $this->hasMany(Schedule::class);
+    }
 }

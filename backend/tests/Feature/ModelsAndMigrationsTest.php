@@ -44,6 +44,7 @@ class ModelsAndMigrationsTest extends TestCase
             'contacts',
             'activity_logs',
             'settings',
+            'schedules',
         ];
 
         foreach ($tables as $table) {
@@ -255,6 +256,10 @@ class ModelsAndMigrationsTest extends TestCase
     public function test_migrations_can_roll_back_and_remigrate(): void
     {
         $this->artisan('migrate:rollback', ['--step' => 1])->assertExitCode(0);
+        $this->assertFalse(Schema::hasTable('schedules'));
+        $this->assertTrue(Schema::hasColumn('tasks', 'project_id'));
+
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertExitCode(0);
         $this->assertTrue(Schema::hasTable('tasks'));
         $this->assertFalse(Schema::hasColumn('tasks', 'project_id'));
 
@@ -264,5 +269,6 @@ class ModelsAndMigrationsTest extends TestCase
         $this->artisan('migrate')->assertExitCode(0);
         $this->assertTrue(Schema::hasTable('profiles'));
         $this->assertTrue(Schema::hasColumn('tasks', 'project_id'));
+        $this->assertTrue(Schema::hasTable('schedules'));
     }
 }

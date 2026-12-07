@@ -18,7 +18,7 @@ class UserSeeder extends Seeder
             ['email' => 'tongkhaiphort@gmail.com'],
             [
                 'name' => 'Owner',
-                'password' => Hash::make('tongkhai@2408dev'),
+                'password' => Hash::make('12345678'),
                 'email_verified_at' => now(),
             ]
         );

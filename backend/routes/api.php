@@ -2,6 +2,12 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\PortfolioWorkspaceController;
+use App\Http\Controllers\Api\ScheduleController;
+use App\Http\Controllers\Api\Todo\CategoryController;
+use App\Http\Controllers\Api\Todo\GoalController;
+use App\Http\Controllers\Api\Todo\NoteController;
+use App\Http\Controllers\Api\Todo\SubtaskController;
+use App\Http\Controllers\Api\Todo\TaskController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +22,18 @@ Route::get('/test', function () {
             'verify' => 'GET /api/sanctum-test (auth:sanctum)',
             'logout' => 'POST /api/logout (auth:sanctum)',
             'workspace_summary' => 'GET /api/workspace/summary (auth:sanctum)',
+        ],
+        'todo' => [
+            'categories' => '/api/categories',
+            'goals' => '/api/goals',
+            'tasks' => '/api/tasks',
+            'task_toggle' => 'PATCH /api/tasks/{task}/toggle',
+            'task_subtasks' => '/api/tasks/{task}/subtasks',
+            'subtasks' => '/api/subtasks',
+            'subtask_toggle' => 'PATCH /api/subtasks/{subtask}/toggle',
+            'notes' => '/api/notes',
+            'schedules' => '/api/schedules',
+            'schedules_defaults' => 'POST /api/schedules/defaults',
         ],
     ]);
 });
@@ -43,4 +61,15 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/workspace/summary', [PortfolioWorkspaceController::class, 'summary']);
     Route::patch('/contacts/{contact}', [PortfolioWorkspaceController::class, 'updateContact']);
     Route::delete('/contacts/{contact}', [PortfolioWorkspaceController::class, 'destroyContact']);
+
+    Route::apiResource('/categories', CategoryController::class);
+    Route::apiResource('/goals', GoalController::class);
+    Route::apiResource('/tasks', TaskController::class);
+    Route::patch('/tasks/{task}/toggle', [TaskController::class, 'toggleComplete'])->name('tasks.toggle');
+    Route::apiResource('/tasks.subtasks', SubtaskController::class)->only(['index', 'store']);
+    Route::apiResource('/subtasks', SubtaskController::class);
+    Route::patch('/subtasks/{subtask}/toggle', [SubtaskController::class, 'toggle'])->name('subtasks.toggle');
+    Route::apiResource('/notes', NoteController::class);
+    Route::post('/schedules/defaults', [ScheduleController::class, 'seedDefaults'])->name('schedules.defaults');
+    Route::apiResource('/schedules', ScheduleController::class);
 });
