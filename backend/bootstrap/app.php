@@ -13,6 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustProxies(at: '*');
         $middleware->statefulApi();
         $middleware->prependToGroup(
             'api',
@@ -22,13 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') ? null : '/login'
         );
         $middleware->validateCsrfTokens(except: [
-            'api/login',
-            'api/logout',
-            'api/forgot-password',
-            'api/reset-password',
-            'api/account/credentials',
-            'api/contacts',
-            'api/contacts/*',
+            'api/*',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
