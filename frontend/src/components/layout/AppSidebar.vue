@@ -27,6 +27,7 @@ const workspaceItems = computed<NavItem[]>(() => [
   { id: 'todos', label: 'Todo List', icon: 'check-circle', badge: pendingTodosCount.value },
   { id: 'calendar', label: 'Calendar', icon: 'calendar' },
   { id: 'schedule', label: 'Weekly Schedule', icon: 'clock' },
+  { id: 'monthly-review', label: 'Monthly Review', icon: 'bar-chart' },
 ])
 
 const portfolioItems = computed<NavItem[]>(() => [

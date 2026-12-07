@@ -3,6 +3,13 @@ import axios from 'axios'
 import { apiClient, fetchCsrfCookie, setAuthToken, setUnauthorizedHandler } from '@/services/api'
 import { resetPoSessionGreeting, triggerPoEvent } from '@/composables/usePoPet'
 import {
+  buildMonthlyRecordedSummary,
+  classifyTaskPillar,
+  collectTasksForMonth,
+  evaluateMonth,
+  getMonthIso,
+} from '@/utils/lifeBalance'
+import {
   initialActivityLogs,
   initialCategories,
   initialCertificates,
@@ -28,8 +35,11 @@ import type {
   Experience,
   Goal,
   HeatmapSlot,
+  MonthlyRecordedSummary,
+  MonthlyReviewRecord,
   NavSectionId,
   NoteItem,
+  PillarRatings,
   Profile,
   Project,
   QueueFilter,
@@ -55,6 +65,10 @@ export function getLocalTodayIso(date: Date = new Date()): string {
 }
 
 export const WORKSPACE_TODAY_ISO = getLocalTodayIso()
+export const COMPLETED_AUTO_DELETE_MS = 5 * 60 * 1000
+
+const completedCleanupTimers = new Map<number, ReturnType<typeof setTimeout>>()
+let completedCleanupIntervalId: ReturnType<typeof setInterval> | null = null
 
 const AUTH_STORAGE_KEY = 'novaportfolio.auth.v1'
 
@@ -148,6 +162,7 @@ const STORAGE_KEYS = {
   certificates: 'novaportfolio.certificates.v1',
   contacts: 'novaportfolio.contacts.v1',
   schedules: 'novaportfolio.schedules.v1',
+  monthlyReviews: 'novaportfolio.monthly_reviews.v1',
 } as const
 
 function loadPersistedData<T>(key: string, fallback: T): T {
@@ -473,6 +488,9 @@ const scheduleEntries = ref<ScheduleEntry[]>(
 const scheduleTerms = ref<ScheduleTerm[]>(
   loadPersistedData<ScheduleTerm[]>('novaportfolio.schedule_terms.v1', []),
 )
+const monthlyReviews = ref<MonthlyReviewRecord[]>(
+  loadPersistedData<MonthlyReviewRecord[]>(STORAGE_KEYS.monthlyReviews, []),
+)
 
 const createModalMode = ref<'task' | 'project' | null>(null)
 const previousTasksSnapshot = ref<Task[]>([])
@@ -722,11 +740,15 @@ export function useDashboardState() {
       }
     }
 
+    const hashTagFromTags = Array.isArray(raw.tags)
+      ? raw.tags.find((tag): tag is string => typeof tag === 'string' && tag.startsWith('#'))
+      : undefined
+
     return {
       id: raw.id,
       code: raw.code ?? `TSK-${raw.id}`,
       category_id: raw.category_id ?? raw.category?.id ?? null,
-      category_tag: raw.category_tag ?? (raw.category?.name ? `#${raw.category.name}` : '#Workspace'),
+      category_tag: raw.category_tag ?? hashTagFromTags ?? (raw.category?.name ? `#${raw.category.name}` : '#Workspace'),
       goal_id: raw.goal_id ?? null,
       project_id: raw.project_id ?? null,
       title: raw.title,
@@ -824,7 +846,9 @@ export function useDashboardState() {
         fetchGoalsFromApi(),
         fetchTasksFromApi(),
         fetchNotesFromApi(),
+        fetchMonthlyReviewsFromApi(),
       ])
+      syncAllCompletedCleanupTimers()
     } catch {
       // Keep local workspace state if summary sync fails
     }
@@ -840,6 +864,239 @@ export function useDashboardState() {
       }
     } catch {
       // Keep current schedule entries if API is unreachable
+    }
+  }
+
+  async function fetchMonthlyReviewsFromApi(): Promise<void> {
+    if (!isAuthenticated.value || authMode.value === 'offline') return
+    try {
+      const res = await apiClient.get<MonthlyReviewRecord[]>('/monthly-reviews', { timeout: 5000 })
+      if (Array.isArray(res.data)) {
+        monthlyReviews.value = res.data
+        persistData(STORAGE_KEYS.monthlyReviews, monthlyReviews.value)
+      }
+    } catch {
+      // Keep local monthly reviews when API is unavailable
+    }
+  }
+
+  function saveMonthlyReview(payload: {
+    month: string
+    overall_rating: number | null
+    pillar_ratings: PillarRatings | null
+    reflection: string | null
+    recorded_summary: MonthlyRecordedSummary | null
+  }): void {
+    const cleanMonth = payload.month.trim()
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(cleanMonth)) return
+
+    const nowIso = new Date().toISOString()
+    const nextRecord: MonthlyReviewRecord = {
+      month: cleanMonth,
+      overall_rating: payload.overall_rating,
+      pillar_ratings: payload.pillar_ratings,
+      reflection: payload.reflection?.trim() || null,
+      recorded_summary: payload.recorded_summary,
+      recorded_at: nowIso,
+    }
+
+    const idx = monthlyReviews.value.findIndex((r) => r.month === cleanMonth)
+    if (idx !== -1) {
+      monthlyReviews.value[idx] = { ...monthlyReviews.value[idx], ...nextRecord }
+    } else {
+      monthlyReviews.value.unshift(nextRecord)
+      monthlyReviews.value.sort((a, b) => b.month.localeCompare(a.month))
+    }
+    persistData(STORAGE_KEYS.monthlyReviews, monthlyReviews.value)
+    notify(`Recorded ${cleanMonth} review`)
+
+    if (isLiveSanctum()) {
+      void apiClient
+        .put<{ data?: MonthlyReviewRecord }>(`/monthly-reviews/${cleanMonth}`, {
+          overall_rating: nextRecord.overall_rating,
+          pillar_ratings: nextRecord.pillar_ratings,
+          reflection: nextRecord.reflection,
+          recorded_summary: nextRecord.recorded_summary,
+        })
+        .then((res) => {
+          if (res.data?.data) {
+            const targetIdx = monthlyReviews.value.findIndex((r) => r.month === cleanMonth)
+            if (targetIdx !== -1) {
+              monthlyReviews.value[targetIdx] = res.data.data
+              persistData(STORAGE_KEYS.monthlyReviews, monthlyReviews.value)
+            }
+          }
+        })
+        .catch(() => {
+          triggerPoEvent('error')
+        })
+    }
+  }
+
+  function deleteMonthlyReview(month: string): void {
+    monthlyReviews.value = monthlyReviews.value.filter((r) => r.month !== month)
+    persistData(STORAGE_KEYS.monthlyReviews, monthlyReviews.value)
+    notify(`Removed saved record for ${month}`)
+    if (isLiveSanctum()) {
+      void apiClient.delete(`/monthly-reviews/${month}`).catch(() => {})
+    }
+  }
+
+  function clearCompletedCleanupTimer(taskId: number): void {
+    const existing = completedCleanupTimers.get(taskId)
+    if (existing !== undefined) {
+      clearTimeout(existing)
+      completedCleanupTimers.delete(taskId)
+    }
+  }
+
+  function clearAllCompletedCleanupTimers(): void {
+    completedCleanupTimers.forEach((timerId) => clearTimeout(timerId))
+    completedCleanupTimers.clear()
+  }
+
+  function archiveCompletedTasksToMonthlyRecords(expiredTasks: Task[]): void {
+    if (expiredTasks.length === 0) return
+
+    const byMonth = new Map<string, Task[]>()
+    for (const task of expiredTasks) {
+      const rawDate = task.completed_at ?? task.due_date ?? task.start_date ?? WORKSPACE_TODAY_ISO
+      const candidateMonth = rawDate.slice(0, 7)
+      const monthIso = /^\d{4}-(0[1-9]|1[0-2])$/.test(candidateMonth) ? candidateMonth : getMonthIso()
+      const bucket = byMonth.get(monthIso)
+      if (bucket) bucket.push(task)
+      else byMonth.set(monthIso, [task])
+    }
+
+    const nowIso = new Date().toISOString()
+    for (const [monthIso, completedBatch] of byMonth.entries()) {
+      const existing = monthlyReviews.value.find((r) => r.month === monthIso) ?? null
+      const baseEntries = collectTasksForMonth(tasks.value, existing, monthIso)
+
+      // Force archived items' status to 'done' and ensure every expired task is included in the snapshot
+      const byId = new Map(baseEntries.map((entry) => [entry.id, entry]))
+      for (const task of completedBatch) {
+        const entryDate = (task.completed_at ?? task.due_date ?? task.start_date ?? WORKSPACE_TODAY_ISO).slice(0, 10)
+        byId.set(task.id, {
+          id: task.id,
+          code: task.code,
+          title: task.title,
+          status: 'done',
+          priority: task.priority,
+          category_tag: task.category_tag || '#Workspace',
+          pillar: classifyTaskPillar(task),
+          date: entryDate,
+          completed_at: task.completed_at ?? nowIso,
+          isArchivedSnapshotOnly: true,
+          taskRef: null,
+        })
+      }
+
+      const mergedEntries = Array.from(byId.values()).sort((a, b) => {
+        const da = a.date ?? ''
+        const db = b.date ?? ''
+        if (da !== db) return db.localeCompare(da)
+        return b.id - a.id
+      })
+      const evaluation = evaluateMonth(mergedEntries, monthIso)
+      const summary = buildMonthlyRecordedSummary(evaluation, mergedEntries)
+
+      const updatedRecord: MonthlyReviewRecord = {
+        month: monthIso,
+        overall_rating: existing?.overall_rating ?? (evaluation.suggestedStars || null),
+        pillar_ratings: existing?.pillar_ratings ?? null,
+        reflection: existing?.reflection ?? null,
+        recorded_summary: summary,
+        recorded_at: existing?.recorded_at ?? nowIso,
+      }
+
+      const idx = monthlyReviews.value.findIndex((r) => r.month === monthIso)
+      if (idx !== -1) {
+        monthlyReviews.value[idx] = { ...monthlyReviews.value[idx], ...updatedRecord }
+      } else {
+        monthlyReviews.value.unshift(updatedRecord)
+        monthlyReviews.value.sort((a, b) => b.month.localeCompare(a.month))
+      }
+
+      if (isLiveSanctum()) {
+        void apiClient
+          .put<{ data?: MonthlyReviewRecord }>(`/monthly-reviews/${monthIso}`, {
+            overall_rating: updatedRecord.overall_rating,
+            pillar_ratings: updatedRecord.pillar_ratings,
+            reflection: updatedRecord.reflection,
+            recorded_summary: updatedRecord.recorded_summary,
+          })
+          .catch(() => {})
+      }
+    }
+
+    persistData(STORAGE_KEYS.monthlyReviews, monthlyReviews.value)
+  }
+
+  function pruneExpiredCompletedTasks(nowMs = Date.now()): number {
+    const expired = tasks.value.filter((task) => {
+      if (task.status !== 'done' || !task.completed_at) return false
+      const completedAtMs = Date.parse(task.completed_at)
+      return Number.isFinite(completedAtMs) && nowMs - completedAtMs >= COMPLETED_AUTO_DELETE_MS
+    })
+
+    if (expired.length === 0) return 0
+
+    // Save completed tasks to 1-Month Review snapshot before deleting them from active lists
+    archiveCompletedTasksToMonthlyRecords(expired)
+
+    const expiredIds = new Set(expired.map((t) => t.id))
+    tasks.value = tasks.value.filter((t) => !expiredIds.has(t.id))
+    expiredIds.forEach((id) => clearCompletedCleanupTimer(id))
+
+    if (selectedTaskId.value !== null && expiredIds.has(selectedTaskId.value)) {
+      selectedTaskId.value = tasks.value[0]?.id ?? null
+    }
+
+    notify(
+      expired.length === 1
+        ? `Cleared ${expired[0]!.code} after 5m (recorded in Monthly Review)`
+        : `Cleared ${expired.length} completed tasks after 5m (recorded in Monthly Review)`,
+    )
+
+    if (isLiveSanctum()) {
+      for (const task of expired) {
+        void apiClient.delete(`/tasks/${task.id}`).catch(() => {
+          // Ignore local-only task IDs
+        })
+      }
+    }
+
+    return expired.length
+  }
+
+  function syncCompletedCleanupTimerForTask(task: Task): void {
+    clearCompletedCleanupTimer(task.id)
+    if (task.status !== 'done' || !task.completed_at) return
+
+    const completedAtMs = Date.parse(task.completed_at)
+    if (!Number.isFinite(completedAtMs)) return
+
+    const remainingMs = COMPLETED_AUTO_DELETE_MS - (Date.now() - completedAtMs)
+    if (remainingMs <= 0) {
+      pruneExpiredCompletedTasks()
+      return
+    }
+
+    const timerId = setTimeout(() => {
+      completedCleanupTimers.delete(task.id)
+      pruneExpiredCompletedTasks()
+    }, remainingMs + 50)
+    completedCleanupTimers.set(task.id, timerId)
+  }
+
+  function syncAllCompletedCleanupTimers(): void {
+    clearAllCompletedCleanupTimers()
+    if (pruneExpiredCompletedTasks() > 0 && tasks.value.length === 0) {
+      return
+    }
+    for (const task of tasks.value) {
+      syncCompletedCleanupTimerForTask(task)
     }
   }
 
@@ -893,6 +1150,13 @@ export function useDashboardState() {
     window.addEventListener('hashchange', () => {
       activeNav.value = resolveInitialNav(isAuthenticated.value)
     })
+    if (!completedCleanupIntervalId) {
+      completedCleanupIntervalId = setInterval(() => {
+        if (isAuthenticated.value) {
+          pruneExpiredCompletedTasks()
+        }
+      }, 15_000)
+    }
     void verifySanctumSession()
   }
 
@@ -1138,16 +1402,19 @@ export function useDashboardState() {
         window.sessionStorage.removeItem(AUTH_STORAGE_KEY)
         window.localStorage.removeItem(STORAGE_KEYS.contacts)
         window.localStorage.removeItem(STORAGE_KEYS.schedules)
+        window.localStorage.removeItem(STORAGE_KEYS.monthlyReviews)
       } catch {
         // Ignore storage access errors
       }
     }
     categories.value = []
     goals.value = []
+    clearAllCompletedCleanupTimers()
     tasks.value = []
     notes.value = []
     contacts.value = []
     scheduleEntries.value = []
+    monthlyReviews.value = []
     activityLogs.value = []
     isAuthenticated.value = false
     pendingRedirectNav.value = null
@@ -1190,6 +1457,7 @@ export function useDashboardState() {
       task.due_label = task.is_overdue ? 'Due 2h ago' : 'Due Today'
       triggerPoEvent('task_started')
     }
+    syncCompletedCleanupTimerForTask(task)
 
     if (isLiveSanctum()) {
       void apiClient.patch(`/tasks/${taskId}/toggle`).catch(() => {
@@ -1261,6 +1529,7 @@ export function useDashboardState() {
         triggerPoEvent('task_started')
       }
     }
+    syncCompletedCleanupTimerForTask(task)
 
     if (isLiveSanctum()) {
       void apiClient
@@ -1303,6 +1572,7 @@ export function useDashboardState() {
     } else if (status === 'in_progress') {
       triggerPoEvent('task_started')
     }
+    syncCompletedCleanupTimerForTask(task)
 
     if (isLiveSanctum()) {
       void apiClient.patch(`/tasks/${taskId}`, { status }).catch(() => {
@@ -1363,6 +1633,7 @@ export function useDashboardState() {
     if (!target) return
 
     previousTasksSnapshot.value = cloneTaskList(tasks.value)
+    clearCompletedCleanupTimer(taskId)
     tasks.value = tasks.value.filter((item) => item.id !== taskId)
     if (selectedTaskId.value === taskId) {
       selectedTaskId.value = tasks.value[0]?.id ?? null
@@ -1390,6 +1661,7 @@ export function useDashboardState() {
 
     previousTasksSnapshot.value = cloneTaskList(tasks.value)
     tasks.value = tasks.value.filter((t) => t.status !== status)
+    syncAllCompletedCleanupTimers()
     if (!tasks.value.some((t) => t.id === selectedTaskId.value)) {
       selectedTaskId.value = tasks.value[0]?.id ?? null
     }
@@ -1400,6 +1672,7 @@ export function useDashboardState() {
     if (tasks.value.length === 0) return
     const total = tasks.value.length
     previousTasksSnapshot.value = cloneTaskList(tasks.value)
+    clearAllCompletedCleanupTimers()
     tasks.value = []
     selectedTaskId.value = null
     notify(`Cleared all ${total} tasks`)
@@ -1413,6 +1686,7 @@ export function useDashboardState() {
       tasks.value = cloneTaskList(initialTasks)
     }
     selectedTaskId.value = tasks.value[0]?.id ?? null
+    syncAllCompletedCleanupTimers()
     notify('Restored tasks')
   }
 
@@ -1685,11 +1959,12 @@ export function useDashboardState() {
 
     const nextNum = 120 + tasks.value.length
     const targetStatus = payload.status ?? 'todo'
+    const normalizedCategoryTag = (payload.category_tag ?? '#Frontend').trim() || '#Frontend'
     const newTask: Task = {
       id: Date.now(),
       code: payload.code?.trim() || `DEV-${nextNum}`,
       category_id: 1,
-      category_tag: payload.category_tag ?? '#Frontend',
+      category_tag: normalizedCategoryTag,
       goal_id: 1,
       project_id: featuredProject.value?.id ?? null,
       title: trimmed,
@@ -1705,7 +1980,7 @@ export function useDashboardState() {
       assignee_initials: profile.value.initials,
       assignee_name: profile.value.full_name,
       estimated_minutes: 45,
-      tags: ['workspace'],
+      tags: ['workspace', normalizedCategoryTag],
       completed_at: targetStatus === 'done' ? new Date().toISOString() : null,
       completion_badge: targetStatus === 'done' ? 'Finished' : undefined,
       kanban_order: 0,
@@ -1733,6 +2008,7 @@ export function useDashboardState() {
     } else if (targetStatus === 'in_progress') {
       triggerPoEvent('task_started')
     }
+    syncCompletedCleanupTimerForTask(newTask)
 
     if (isLiveSanctum()) {
       void apiClient
@@ -1749,7 +2025,10 @@ export function useDashboardState() {
             const synced = normalizeApiTask(res.data.data)
             const idx = tasks.value.findIndex((t) => t.id === newTask.id)
             if (idx !== -1) {
-              tasks.value[idx] = { ...synced, category_tag: newTask.category_tag }
+              clearCompletedCleanupTimer(newTask.id)
+              const updatedTask = { ...synced, category_tag: newTask.category_tag }
+              tasks.value[idx] = updatedTask
+              syncCompletedCleanupTimerForTask(updatedTask)
             }
             if (selectedTaskId.value === newTask.id) {
               selectedTaskId.value = synced.id
@@ -2515,6 +2794,7 @@ export function useDashboardState() {
     scheduleEvent,
     scheduleEntries,
     scheduleTerms,
+    monthlyReviews,
     createModalMode,
     toastMessage,
     sprintGoalPercent,
@@ -2553,6 +2833,11 @@ export function useDashboardState() {
     fetchGoalsFromApi,
     fetchTasksFromApi,
     fetchNotesFromApi,
+    fetchMonthlyReviewsFromApi,
+    saveMonthlyReview,
+    deleteMonthlyReview,
+    pruneExpiredCompletedTasks,
+    COMPLETED_AUTO_DELETE_MS,
     addCategory,
     updateCategory,
     deleteCategory,

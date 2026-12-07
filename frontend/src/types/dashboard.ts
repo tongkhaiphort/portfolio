@@ -3,6 +3,7 @@ export type NavSectionId =
   | 'todos'
   | 'calendar'
   | 'schedule'
+  | 'monthly-review'
   | 'profile'
   | 'projects'
   | 'skills'
@@ -295,4 +296,43 @@ export interface ScheduleEntry {
   notes: string | null
   is_active: boolean
   sort_order: number
+}
+
+export type LifePillar = 'programming' | 'body' | 'mindset' | 'daily_life'
+
+export type PillarRatings = Partial<Record<LifePillar, number>>
+
+export interface MonthlyTodoSnapshotItem {
+  id: number
+  code: string
+  title: string
+  status: TaskStatus
+  priority: TaskPriority
+  category_tag: string
+  pillar: LifePillar
+  date: string | null
+  completed_at: string | null
+}
+
+export interface MonthlyRecordedSummary {
+  total_tasks: number
+  completed_tasks: number
+  pending_tasks: number
+  completion_rate: number
+  active_days: number
+  balance_score: number
+  score: number
+  grade: string
+  pillar_counts: Record<LifePillar, { total: number; completed: number; share: number }>
+  items?: MonthlyTodoSnapshotItem[]
+}
+
+export interface MonthlyReviewRecord {
+  id?: number
+  month: string
+  overall_rating: number | null
+  pillar_ratings: PillarRatings | null
+  reflection: string | null
+  recorded_summary: MonthlyRecordedSummary | null
+  recorded_at: string | null
 }

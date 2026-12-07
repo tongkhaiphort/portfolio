@@ -352,15 +352,30 @@ function handleSubmit(): void {
                   type="text"
                   list="task-category-suggestions"
                   class="field-input"
-                  placeholder="e.g. #Frontend, #Study..."
+                  placeholder="e.g. #Body, #Mindset, #DailyLife, #Coding"
                 />
                 <datalist id="task-category-suggestions">
+                  <option value="#Body" />
+                  <option value="#Mindset" />
+                  <option value="#DailyLife" />
                   <option value="#Frontend" />
                   <option value="#API" />
                   <option value="#Security" />
                   <option value="#DesignOps" />
                   <option value="#Assets" />
                 </datalist>
+                <div class="cat-chip-row">
+                  <button
+                    v-for="tag in ['#Body', '#Mindset', '#DailyLife', '#Frontend']"
+                    :key="tag"
+                    type="button"
+                    class="cat-chip"
+                    :class="{ active: taskCategory.trim().toLowerCase() === tag.toLowerCase() }"
+                    @click="taskCategory = tag"
+                  >
+                    {{ tag }}
+                  </button>
+                </div>
               </label>
 
               <label class="field">
@@ -547,6 +562,31 @@ function handleSubmit(): void {
 .field-input:focus {
   border-color: var(--accent-primary);
   box-shadow: 0 0 0 3px var(--accent-primary-glow);
+}
+
+.cat-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.cat-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cat-chip.active,
+.cat-chip:hover {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+  background: rgba(59, 130, 246, 0.14);
 }
 
 .field-input.invalid {

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\MonthlyReviewController;
 use App\Http\Controllers\Api\PortfolioWorkspaceController;
 use App\Http\Controllers\Api\ScheduleController;
 use App\Http\Controllers\Api\Todo\CategoryController;
@@ -34,6 +35,7 @@ Route::get('/test', function () {
             'notes' => '/api/notes',
             'schedules' => '/api/schedules',
             'schedules_defaults' => 'POST /api/schedules/defaults',
+            'monthly_reviews' => '/api/monthly-reviews',
         ],
     ]);
 });
@@ -72,4 +74,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::apiResource('/notes', NoteController::class);
     Route::post('/schedules/defaults', [ScheduleController::class, 'seedDefaults'])->name('schedules.defaults');
     Route::apiResource('/schedules', ScheduleController::class);
+    Route::get('/monthly-reviews', [MonthlyReviewController::class, 'index']);
+    Route::put('/monthly-reviews/{month}', [MonthlyReviewController::class, 'upsert']);
+    Route::delete('/monthly-reviews/{month}', [MonthlyReviewController::class, 'destroy']);
 });

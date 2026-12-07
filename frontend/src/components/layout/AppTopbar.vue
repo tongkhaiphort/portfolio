@@ -31,6 +31,7 @@ const breadcrumbMap: Record<NavSectionId, { group: string; page: string }> = {
   todos: { group: 'Workspace', page: 'Todo List' },
   calendar: { group: 'Workspace', page: 'Calendar' },
   schedule: { group: 'Workspace', page: 'Weekly Schedule' },
+  'monthly-review': { group: 'Workspace', page: '1-Month Review' },
   profile: { group: 'Portfolio', page: 'My Profile' },
   projects: { group: 'Portfolio', page: 'Projects' },
   skills: { group: 'Portfolio', page: 'Skills' },

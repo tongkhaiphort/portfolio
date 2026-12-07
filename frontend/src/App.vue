@@ -14,6 +14,7 @@ import QuickCreateModal from '@/components/modals/QuickCreateModal.vue'
 import TodoView from '@/components/views/TodoView.vue'
 import CalendarView from '@/components/views/CalendarView.vue'
 import ScheduleView from '@/components/views/ScheduleView.vue'
+import MonthlyReviewView from '@/components/views/MonthlyReviewView.vue'
 import WorkspaceViews from '@/components/views/WorkspaceViews.vue'
 import PublicPortfolioView from '@/components/views/PublicPortfolioView.vue'
 import LoginView from '@/components/views/LoginView.vue'
@@ -116,6 +117,15 @@ watch(
                 <button
                   type="button"
                   class="btn"
+                  @click="setNav('monthly-review')"
+                >
+                  <AppIcon name="bar-chart" :size="13" />
+                  <span>1-Month Review</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn"
                   @click="setNav('public-portfolio')"
                 >
                   <AppIcon name="external-link" :size="13" />
@@ -154,6 +164,7 @@ watch(
         <TodoView v-else-if="activeNav === 'todos'" />
         <CalendarView v-else-if="activeNav === 'calendar'" />
         <ScheduleView v-else-if="activeNav === 'schedule'" />
+        <MonthlyReviewView v-else-if="activeNav === 'monthly-review'" />
         <WorkspaceViews v-else />
       </main>
     </div>
