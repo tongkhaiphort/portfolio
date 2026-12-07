@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppIcon from '@/components/icons/AppIcon.vue'
+import { WORKSPACE_TODAY_ISO } from '@/composables/useDashboardState'
 
 export type DateFilterPreset = 'all' | 'overdue' | 'today' | 'upcoming' | 'exact'
 
-const TODAY_ISO = '2024-10-21'
+const TODAY_ISO = WORKSPACE_TODAY_ISO
 
 const props = defineProps<{
   preset: DateFilterPreset

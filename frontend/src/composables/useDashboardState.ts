@@ -1,6 +1,7 @@
 import { computed, ref, type Ref } from 'vue'
 import axios from 'axios'
 import { apiClient, fetchCsrfCookie, setAuthToken, setUnauthorizedHandler } from '@/services/api'
+import { resetPoSessionGreeting, triggerPoEvent } from '@/composables/usePoPet'
 import {
   initialActivityLogs,
   initialCategories,
@@ -20,20 +21,25 @@ import {
 } from '@/data/mockDashboard'
 import type {
   ActivityRange,
+  Category,
   Certificate,
   ContactMessage,
   Education,
   Experience,
+  Goal,
   HeatmapSlot,
   NavSectionId,
+  NoteItem,
   Profile,
   Project,
   QueueFilter,
   ScheduleColor,
   ScheduleEntry,
   ScheduleGroup,
+  ScheduleTerm,
   Skill,
   SkillExperienceNote,
+  Subtask,
   Task,
   TaskPriority,
   TaskStatus,
@@ -41,7 +47,14 @@ import type {
   TodoViewMode,
 } from '@/types/dashboard'
 
-export const WORKSPACE_TODAY_ISO = '2024-10-21'
+export function getLocalTodayIso(date: Date = new Date()): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+export const WORKSPACE_TODAY_ISO = getLocalTodayIso()
 
 const AUTH_STORAGE_KEY = 'novaportfolio.auth.v1'
 
@@ -414,10 +427,24 @@ function loadInitialProfile(): Profile {
   return loaded
 }
 
+if (typeof window !== 'undefined') {
+  try {
+    const cleanKey = 'novaportfolio.real_api_clean.v1'
+    if (!window.localStorage.getItem(cleanKey)) {
+      window.localStorage.setItem(cleanKey, '1')
+      window.localStorage.removeItem('novaportfolio.contacts.v1')
+      window.localStorage.removeItem('novaportfolio.schedules.v1')
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 const profile = ref(loadInitialProfile())
-const categories = ref(structuredClone(initialCategories))
-const goals = ref(structuredClone(initialGoals))
-const tasks = ref(structuredClone(initialTasks))
+const categories = ref<Category[]>([])
+const goals = ref<Goal[]>([])
+const tasks = ref<Task[]>([])
+const notes = ref<NoteItem[]>([])
 const projects = ref(loadPersistedData(STORAGE_KEYS.projects, initialProjects))
 const skills = ref<Skill[]>(
   loadPersistedData(STORAGE_KEYS.skills, initialSkills).map((s, idx) => ({
@@ -442,6 +469,9 @@ const heatmapSlots = ref(structuredClone(initialHeatmapSlots))
 const scheduleEvent = ref(structuredClone(initialScheduleEvent))
 const scheduleEntries = ref<ScheduleEntry[]>(
   loadPersistedData(STORAGE_KEYS.schedules, initialScheduleEntries),
+)
+const scheduleTerms = ref<ScheduleTerm[]>(
+  loadPersistedData<ScheduleTerm[]>('novaportfolio.schedule_terms.v1', []),
 )
 
 const createModalMode = ref<'task' | 'project' | null>(null)
@@ -652,6 +682,126 @@ export function useDashboardState() {
     }
   }
 
+  function isLiveSanctum(): boolean {
+    return isAuthenticated.value && authMode.value === 'sanctum'
+  }
+
+  function normalizeApiTask(raw: Omit<Partial<Task>, 'status'> & {
+    id: number
+    title: string
+    status?: string
+    category?: { id?: number; name?: string } | null
+    subtasks?: Subtask[]
+  }): Task {
+    const rawStatus = raw.status ?? 'todo'
+    const normalizedStatus: TaskStatus =
+      rawStatus === 'completed'
+        ? 'done'
+        : rawStatus === 'pending'
+          ? 'todo'
+          : (['todo', 'in_progress', 'review', 'done', 'cancelled'].includes(rawStatus)
+              ? (rawStatus as TaskStatus)
+              : 'todo')
+
+    const dueIso = raw.due_date ? String(raw.due_date).slice(0, 10) : null
+    const todayIso = getLocalTodayIso()
+    const isToday = dueIso === todayIso
+    const isOverdue = Boolean(dueIso && dueIso < todayIso && normalizedStatus !== 'done' && normalizedStatus !== 'cancelled')
+
+    let dueLabel = raw.due_label
+    if (!dueLabel) {
+      if (normalizedStatus === 'done') {
+        dueLabel = 'Completed'
+      } else if (dueIso) {
+        const parsed = new Date(`${dueIso}T00:00:00`)
+        dueLabel = Number.isNaN(parsed.getTime())
+          ? dueIso
+          : parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      } else {
+        dueLabel = 'No due date'
+      }
+    }
+
+    return {
+      id: raw.id,
+      code: raw.code ?? `TSK-${raw.id}`,
+      category_id: raw.category_id ?? raw.category?.id ?? null,
+      category_tag: raw.category_tag ?? (raw.category?.name ? `#${raw.category.name}` : '#Workspace'),
+      goal_id: raw.goal_id ?? null,
+      project_id: raw.project_id ?? null,
+      title: raw.title,
+      description: raw.description ?? null,
+      status: normalizedStatus,
+      priority: raw.priority ?? 'normal',
+      start_date: raw.start_date ?? dueIso,
+      due_label: dueLabel,
+      due_date: dueIso,
+      is_overdue: raw.is_overdue ?? isOverdue,
+      is_today: raw.is_today ?? isToday,
+      assigned_to_me: raw.assigned_to_me ?? true,
+      assignee_initials: raw.assignee_initials ?? profile.value.initials,
+      assignee_name: raw.assignee_name ?? profile.value.full_name,
+      extra_assignees: raw.extra_assignees,
+      estimated_minutes: raw.estimated_minutes ?? null,
+      tags: Array.isArray(raw.tags) ? raw.tags : [],
+      completed_at: raw.completed_at ?? null,
+      completion_badge: raw.completion_badge ?? (normalizedStatus === 'done' ? 'Finished' : undefined),
+      kanban_order: raw.kanban_order ?? 0,
+      subtasks: Array.isArray(raw.subtasks) ? raw.subtasks : [],
+    }
+  }
+
+  async function fetchCategoriesFromApi(): Promise<void> {
+    if (!isLiveSanctum()) return
+    try {
+      const res = await apiClient.get<Category[]>('/categories', { timeout: 5000 })
+      if (Array.isArray(res.data)) {
+        categories.value = res.data
+      }
+    } catch {
+      // Keep current categories when API is unreachable
+    }
+  }
+
+  async function fetchGoalsFromApi(): Promise<void> {
+    if (!isLiveSanctum()) return
+    try {
+      const res = await apiClient.get<Goal[]>('/goals', { timeout: 5000 })
+      if (Array.isArray(res.data)) {
+        goals.value = res.data
+      }
+    } catch {
+      // Keep current goals when API is unreachable
+    }
+  }
+
+  async function fetchTasksFromApi(): Promise<void> {
+    if (!isLiveSanctum()) return
+    try {
+      const res = await apiClient.get<Array<Omit<Partial<Task>, 'status'> & { id: number; title: string; status?: string }>>('/tasks', { timeout: 5000 })
+      if (Array.isArray(res.data)) {
+        tasks.value = res.data.map(normalizeApiTask)
+        if (!tasks.value.some((t) => t.id === selectedTaskId.value)) {
+          selectedTaskId.value = tasks.value[0]?.id ?? null
+        }
+      }
+    } catch {
+      // Keep current tasks when API is unreachable
+    }
+  }
+
+  async function fetchNotesFromApi(): Promise<void> {
+    if (!isLiveSanctum()) return
+    try {
+      const res = await apiClient.get<NoteItem[]>('/notes', { timeout: 5000 })
+      if (Array.isArray(res.data)) {
+        notes.value = res.data
+      }
+    } catch {
+      // Keep local notes when API is unreachable
+    }
+  }
+
   async function syncWorkspaceSummary(): Promise<void> {
     if (!isAuthenticated.value || authMode.value === 'offline') return
     try {
@@ -664,11 +814,17 @@ export function useDashboardState() {
       if (response.data?.user?.email) {
         authEmail.value = response.data.user.email
       }
-      if (Array.isArray(response.data?.recent_contacts) && response.data.recent_contacts.length > 0) {
+      if (Array.isArray(response.data?.recent_contacts)) {
         contacts.value = response.data.recent_contacts
         persistData(STORAGE_KEYS.contacts, contacts.value)
       }
-      await fetchSchedulesFromApi()
+      await Promise.allSettled([
+        fetchSchedulesFromApi(),
+        fetchCategoriesFromApi(),
+        fetchGoalsFromApi(),
+        fetchTasksFromApi(),
+        fetchNotesFromApi(),
+      ])
     } catch {
       // Keep local workspace state if summary sync fails
     }
@@ -678,12 +834,12 @@ export function useDashboardState() {
     if (!isAuthenticated.value || authMode.value === 'offline') return
     try {
       const res = await apiClient.get<ScheduleEntry[]>('/schedules', { timeout: 5000 })
-      if (Array.isArray(res.data) && res.data.length > 0) {
+      if (Array.isArray(res.data)) {
         scheduleEntries.value = res.data
         persistData(STORAGE_KEYS.schedules, scheduleEntries.value)
       }
     } catch {
-      // Keep local persisted schedule entries if backend schedule table is empty or unreachable
+      // Keep current schedule entries if API is unreachable
     }
   }
 
@@ -949,11 +1105,13 @@ export function useDashboardState() {
       }
     } catch (error) {
       if (axios.isAxiosError(error) && error.response) {
+        triggerPoEvent('error')
         return {
           ok: false,
           error: extractApiError(error, 'Failed to update account credentials.'),
         }
       }
+      triggerPoEvent('error')
       return {
         ok: false,
         error: 'Laravel API server is offline. Start php artisan serve to update credentials.',
@@ -962,6 +1120,7 @@ export function useDashboardState() {
   }
 
   function logout(toastText = 'Signed out of workspace'): void {
+    const wasAuthenticated = isAuthenticated.value
     const authHeader = apiClient.defaults.headers.common.Authorization
     if (typeof authHeader === 'string' && authHeader && authMode.value === 'sanctum') {
       void apiClient
@@ -977,16 +1136,29 @@ export function useDashboardState() {
       try {
         window.localStorage.removeItem(AUTH_STORAGE_KEY)
         window.sessionStorage.removeItem(AUTH_STORAGE_KEY)
+        window.localStorage.removeItem(STORAGE_KEYS.contacts)
+        window.localStorage.removeItem(STORAGE_KEYS.schedules)
       } catch {
         // Ignore storage access errors
       }
     }
+    categories.value = []
+    goals.value = []
+    tasks.value = []
+    notes.value = []
+    contacts.value = []
+    scheduleEntries.value = []
+    activityLogs.value = []
     isAuthenticated.value = false
     pendingRedirectNav.value = null
     activeNav.value = 'login'
     mobileMenuOpen.value = false
     syncBrowserUrl('login')
     notify(toastText)
+    if (wasAuthenticated) {
+      resetPoSessionGreeting()
+      triggerPoEvent('session_end')
+    }
   }
 
   function toggleTheme(): void {
@@ -1013,8 +1185,16 @@ export function useDashboardState() {
         created_label: 'Just now',
       })
       notify(`Completed ${task.code}`)
+      triggerPoEvent('task_completed')
     } else {
       task.due_label = task.is_overdue ? 'Due 2h ago' : 'Due Today'
+      triggerPoEvent('task_started')
+    }
+
+    if (isLiveSanctum()) {
+      void apiClient.patch(`/tasks/${taskId}/toggle`).catch(() => {
+        // Ignore when toggling local-only task ID
+      })
     }
   }
 
@@ -1024,6 +1204,12 @@ export function useDashboardState() {
     if (!subtask) return
     subtask.is_completed = !subtask.is_completed
     subtask.completed_at = subtask.is_completed ? new Date().toISOString() : null
+
+    if (isLiveSanctum()) {
+      void apiClient.patch(`/subtasks/${subtaskId}/toggle`).catch(() => {
+        // Ignore when toggling local-only subtask ID
+      })
+    }
   }
 
   const selectedTask = computed(
@@ -1052,6 +1238,7 @@ export function useDashboardState() {
     const task = tasks.value.find((item) => item.id === taskId)
     if (!task) return
 
+    const previousStatus = task.status
     Object.assign(task, patch)
     if (patch.status === 'done' && !task.completed_at) {
       task.completed_at = new Date().toISOString()
@@ -1066,6 +1253,35 @@ export function useDashboardState() {
       activeCalendarDate.value = patch.start_date
     }
     notify(`Saved ${task.code}`)
+
+    if (patch.status && patch.status !== previousStatus) {
+      if (patch.status === 'done') {
+        triggerPoEvent('task_completed')
+      } else if (patch.status === 'in_progress') {
+        triggerPoEvent('task_started')
+      }
+    }
+
+    if (isLiveSanctum()) {
+      void apiClient
+        .patch(`/tasks/${taskId}`, {
+          title: patch.title,
+          description: patch.description,
+          status: patch.status,
+          priority: patch.priority,
+          category_id: patch.category_id,
+          goal_id: patch.goal_id,
+          project_id: patch.project_id,
+          due_date: patch.due_date,
+          estimated_minutes: patch.estimated_minutes,
+          tags: patch.tags,
+        })
+        .catch((err) => {
+          if (axios.isAxiosError(err) && err.response && (err.response.status === 422 || err.response.status >= 500)) {
+            triggerPoEvent('error')
+          }
+        })
+    }
   }
 
   function moveTaskStatus(taskId: number, status: TaskStatus): void {
@@ -1081,6 +1297,18 @@ export function useDashboardState() {
       task.completed_at = null
     }
     notify(`Moved ${task.code} to ${status === 'todo' ? 'To Do' : status === 'in_progress' ? 'In Progress' : 'Completed'}`)
+
+    if (status === 'done') {
+      triggerPoEvent('task_completed')
+    } else if (status === 'in_progress') {
+      triggerPoEvent('task_started')
+    }
+
+    if (isLiveSanctum()) {
+      void apiClient.patch(`/tasks/${taskId}`, { status }).catch(() => {
+        // Keep local state when task ID is local-only
+      })
+    }
   }
 
   function addSubtask(taskId: number, title: string): void {
@@ -1088,20 +1316,46 @@ export function useDashboardState() {
     const trimmed = title.trim()
     if (!task || !trimmed) return
 
-    task.subtasks.push({
-      id: Date.now(),
+    const tempId = Date.now()
+    const sortOrder = task.subtasks.length + 1
+    const newSubtask: Subtask = {
+      id: tempId,
       task_id: taskId,
       title: trimmed,
       is_completed: false,
       completed_at: null,
-      sort_order: task.subtasks.length + 1,
-    })
+      sort_order: sortOrder,
+    }
+    task.subtasks.push(newSubtask)
+
+    if (isLiveSanctum()) {
+      void apiClient
+        .post<{ data?: Subtask }>(`/tasks/${taskId}/subtasks`, {
+          title: trimmed,
+          sort_order: sortOrder,
+        })
+        .then((res) => {
+          if (res.data?.data) {
+            const target = task.subtasks.find((s) => s.id === tempId)
+            if (target) Object.assign(target, res.data.data)
+          }
+        })
+        .catch(() => {
+          // Keep local subtask when task ID is local-only
+        })
+    }
   }
 
   function deleteSubtask(taskId: number, subtaskId: number): void {
     const task = tasks.value.find((item) => item.id === taskId)
     if (!task) return
     task.subtasks = task.subtasks.filter((s) => s.id !== subtaskId)
+
+    if (isLiveSanctum()) {
+      void apiClient.delete(`/subtasks/${subtaskId}`).catch(() => {
+        // Ignore when deleting local-only subtask ID
+      })
+    }
   }
 
   function deleteTask(taskId: number): void {
@@ -1122,6 +1376,12 @@ export function useDashboardState() {
       created_label: 'Just now',
     })
     notify(`Cleared ${target.code}`)
+
+    if (isLiveSanctum()) {
+      void apiClient.delete(`/tasks/${taskId}`).catch(() => {
+        // Ignore when deleting local-only task ID
+      })
+    }
   }
 
   function clearTasksByStatus(status: TaskStatus): void {
@@ -1168,6 +1428,12 @@ export function useDashboardState() {
       task.due_label = parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     }
     notify(`Rescheduled ${task.code} to ${task.due_label}`)
+
+    if (isLiveSanctum()) {
+      void apiClient.patch(`/tasks/${taskId}`, { due_date: dateStr }).catch(() => {
+        // Keep local reschedule when task ID is local-only
+      })
+    }
   }
 
   function addScheduleEntry(payload: {
@@ -1292,23 +1558,114 @@ export function useDashboardState() {
     }
   }
 
-  function restoreDefaultSchedules(): void {
-    scheduleEntries.value = structuredClone(initialScheduleEntries)
-    persistData(STORAGE_KEYS.schedules, scheduleEntries.value)
-    notify('Restored default school & daily schedule')
+  function createScheduleTerm(payload: {
+    name: string
+    date_from: string
+    date_end: string
+    time_from: string
+    time_end: string
+  }): ScheduleTerm | null {
+    const cleanName = payload.name.trim().toUpperCase()
+    if (!cleanName) return null
+    const existing = scheduleTerms.value.find((t) => t.name.toUpperCase() === cleanName)
+    if (existing) {
+      Object.assign(existing, {
+        date_from: payload.date_from,
+        date_end: payload.date_end,
+        time_from: payload.time_from,
+        time_end: payload.time_end,
+      })
+      persistData('novaportfolio.schedule_terms.v1', scheduleTerms.value)
+      notify(`Updated term "${cleanName}"`)
+      return existing
+    }
+    const created: ScheduleTerm = {
+      id: `term-${Date.now().toString(36)}`,
+      name: cleanName,
+      date_from: payload.date_from,
+      date_end: payload.date_end,
+      time_from: payload.time_from,
+      time_end: payload.time_end,
+    }
+    scheduleTerms.value.push(created)
+    persistData('novaportfolio.schedule_terms.v1', scheduleTerms.value)
+    notify(`Created term "${cleanName}"`)
+    return created
+  }
 
-    if (isAuthenticated.value && authMode.value === 'sanctum') {
-      void apiClient
-        .post<{ data?: ScheduleEntry[] }>('/schedules/defaults')
-        .then((res) => {
-          if (Array.isArray(res.data?.data) && res.data.data.length > 0) {
-            scheduleEntries.value = res.data.data
-            persistData(STORAGE_KEYS.schedules, scheduleEntries.value)
-          }
+  function deleteScheduleTerm(id: string): void {
+    scheduleTerms.value = scheduleTerms.value.filter((t) => t.id !== id)
+    persistData('novaportfolio.schedule_terms.v1', scheduleTerms.value)
+  }
+
+  function copyScheduleFromTerm(sourceTermName: string, targetTermName: string): number {
+    const src = sourceTermName.trim().toUpperCase()
+    const dst = targetTermName.trim().toUpperCase()
+    if (!src || !dst || src === dst) return 0
+
+    const sourceItems = scheduleEntries.value.filter(
+      (e) => (e.category ?? '').trim().toUpperCase() === src,
+    )
+    if (sourceItems.length === 0) {
+      notify(`No subjects found in "${src}" to copy`)
+      return 0
+    }
+
+    let copied = 0
+    for (const item of sourceItems) {
+      const duplicate = scheduleEntries.value.some(
+        (e) =>
+          (e.category ?? '').trim().toUpperCase() === dst &&
+          e.title === item.title &&
+          e.day_of_week === item.day_of_week &&
+          e.start_time.slice(0, 5) === item.start_time.slice(0, 5),
+      )
+      if (!duplicate) {
+        addScheduleEntry({
+          title: item.title,
+          subtitle: item.subtitle,
+          schedule_group: item.schedule_group,
+          day_of_week: item.day_of_week,
+          days_of_week: item.day_of_week ? [item.day_of_week] : [],
+          start_time: item.start_time.slice(0, 5),
+          end_time: item.end_time.slice(0, 5),
+          location: item.location,
+          instructor: item.instructor,
+          category: dst,
+          color: item.color,
+          spans_all_days: item.spans_all_days,
+          specific_date: item.specific_date,
+          notes: item.notes,
+          is_active: item.is_active,
         })
-        .catch(() => {
-          // Keep default clone offline
+        copied++
+      }
+    }
+    notify(copied > 0 ? `Copied ${copied} subject(s) from ${src} to ${dst}` : `All subjects from ${src} already exist in ${dst}`)
+    return copied
+  }
+
+  function clearSchedulesByTerm(termName?: string | null): void {
+    const targetTerm = termName && termName !== 'all' ? termName.trim().toUpperCase() : null
+    const toRemove = scheduleEntries.value.filter((e) =>
+      targetTerm ? (e.category ?? '').trim().toUpperCase() === targetTerm : true,
+    )
+    if (toRemove.length === 0) {
+      notify('No subjects to clear')
+      return
+    }
+
+    const removeIds = new Set(toRemove.map((e) => e.id))
+    scheduleEntries.value = scheduleEntries.value.filter((e) => !removeIds.has(e.id))
+    persistData(STORAGE_KEYS.schedules, scheduleEntries.value)
+    notify(targetTerm ? `Cleared ${toRemove.length} subject(s) in ${targetTerm}` : `Cleared all ${toRemove.length} subjects`)
+
+    if (isLiveSanctum()) {
+      for (const item of toRemove) {
+        void apiClient.delete(`/schedules/${item.id}`).catch(() => {
+          // Ignore local-only IDs
         })
+      }
     }
   }
 
@@ -1339,9 +1696,9 @@ export function useDashboardState() {
       description: null,
       status: targetStatus,
       priority: payload.priority ?? 'high',
-      start_date: payload.start_date ?? '2024-10-21',
+      start_date: payload.start_date ?? WORKSPACE_TODAY_ISO,
       due_label: payload.due_label?.trim() || (targetStatus === 'done' ? 'Completed today' : 'Due Today'),
-      due_date: payload.due_date ?? '2024-10-21',
+      due_date: payload.due_date ?? WORKSPACE_TODAY_ISO,
       is_overdue: false,
       is_today: payload.is_today ?? true,
       assigned_to_me: true,
@@ -1371,6 +1728,212 @@ export function useDashboardState() {
       created_label: 'Just now',
     })
     notify(`Added ${newTask.code}`)
+    if (targetStatus === 'done') {
+      triggerPoEvent('task_completed')
+    } else if (targetStatus === 'in_progress') {
+      triggerPoEvent('task_started')
+    }
+
+    if (isLiveSanctum()) {
+      void apiClient
+        .post<{ data?: Partial<Task> & { id: number; title: string } }>('/tasks', {
+          title: trimmed,
+          status: targetStatus,
+          priority: newTask.priority,
+          due_date: newTask.due_date,
+          estimated_minutes: newTask.estimated_minutes,
+          tags: newTask.tags,
+        })
+        .then((res) => {
+          if (res.data?.data) {
+            const synced = normalizeApiTask(res.data.data)
+            const idx = tasks.value.findIndex((t) => t.id === newTask.id)
+            if (idx !== -1) {
+              tasks.value[idx] = { ...synced, category_tag: newTask.category_tag }
+            }
+            if (selectedTaskId.value === newTask.id) {
+              selectedTaskId.value = synced.id
+            }
+          }
+        })
+        .catch(() => {
+          // Keep local task when API is unavailable
+        })
+    }
+  }
+
+  function addCategory(payload: { name: string; type?: Category['type']; color?: string }): void {
+    const name = payload.name.trim()
+    if (!name) return
+    const tempId = Date.now()
+    const item: Category = {
+      id: tempId,
+      name,
+      slug: slugify(name),
+      type: payload.type ?? 'general',
+      color: payload.color ?? '#0277b6',
+      sort_order: categories.value.length + 1,
+      is_active: true,
+    }
+    categories.value.push(item)
+    notify(`Added category "${name}"`)
+
+    if (isLiveSanctum()) {
+      void apiClient
+        .post<{ data?: Category }>('/categories', {
+          name,
+          slug: item.slug,
+          type: item.type,
+          color: item.color,
+          sort_order: item.sort_order,
+          is_active: true,
+        })
+        .then((res) => {
+          if (res.data?.data) {
+            const target = categories.value.find((c) => c.id === tempId)
+            if (target) Object.assign(target, res.data.data)
+          }
+        })
+        .catch(() => {})
+    }
+  }
+
+  function updateCategory(id: number, patch: Partial<Category>): void {
+    const idx = categories.value.findIndex((c) => c.id === id)
+    if (idx !== -1) categories.value[idx] = { ...categories.value[idx]!, ...patch, id }
+    if (isLiveSanctum()) {
+      void apiClient.patch(`/categories/${id}`, patch).catch(() => {})
+    }
+  }
+
+  function deleteCategory(id: number): void {
+    categories.value = categories.value.filter((c) => c.id !== id)
+    notify('Category deleted')
+    if (isLiveSanctum()) {
+      void apiClient.delete(`/categories/${id}`).catch(() => {})
+    }
+  }
+
+  function addGoal(payload: { title: string; description?: string | null; priority?: TaskPriority; target_date?: string | null }): void {
+    const title = payload.title.trim()
+    if (!title) return
+    const tempId = Date.now()
+    const newGoal: Goal = {
+      id: tempId,
+      category_id: categories.value[0]?.id ?? null,
+      title,
+      description: payload.description?.trim() || null,
+      status: 'in_progress',
+      priority: payload.priority ?? 'high',
+      progress: 0,
+      target_value: 100,
+      current_value: 0,
+      unit: '%',
+      target_date: payload.target_date ?? null,
+      is_pinned: false,
+    }
+    goals.value.unshift(newGoal)
+    notify(`Added goal "${title}"`)
+
+    if (isLiveSanctum()) {
+      void apiClient
+        .post<{ data?: Goal }>('/goals', {
+          title,
+          description: newGoal.description,
+          status: newGoal.status,
+          priority: newGoal.priority,
+          target_value: newGoal.target_value,
+          current_value: newGoal.current_value,
+          unit: newGoal.unit,
+          target_date: newGoal.target_date,
+        })
+        .then((res) => {
+          if (res.data?.data) {
+            const target = goals.value.find((g) => g.id === tempId)
+            if (target) Object.assign(target, res.data.data)
+          }
+        })
+        .catch(() => {})
+    }
+  }
+
+  function updateGoal(id: number, patch: Partial<Goal>): void {
+    const idx = goals.value.findIndex((g) => g.id === id)
+    if (idx !== -1) {
+      goals.value[idx] = { ...goals.value[idx]!, ...patch, id }
+      notify('Goal updated')
+    }
+    if (isLiveSanctum()) {
+      void apiClient.patch(`/goals/${id}`, patch).catch(() => {})
+    }
+  }
+
+  function deleteGoal(id: number): void {
+    goals.value = goals.value.filter((g) => g.id !== id)
+    notify('Goal deleted')
+    if (isLiveSanctum()) {
+      void apiClient.delete(`/goals/${id}`).catch(() => {})
+    }
+  }
+
+  function addNote(payload: { title: string; content?: string | null; tags?: string[]; color?: string | null }): void {
+    const title = payload.title.trim()
+    if (!title) return
+    const tempId = Date.now()
+    const newNote: NoteItem = {
+      id: tempId,
+      category_id: categories.value[0]?.id ?? null,
+      goal_id: null,
+      project_id: null,
+      task_id: null,
+      title,
+      slug: slugify(title),
+      content: payload.content ?? null,
+      tags: payload.tags ?? [],
+      color: payload.color ?? null,
+      is_pinned: false,
+      is_archived: false,
+      is_public: false,
+    }
+    notes.value.unshift(newNote)
+    notify(`Saved note "${title}"`)
+
+    if (isLiveSanctum()) {
+      void apiClient
+        .post<{ data?: NoteItem }>('/notes', {
+          title,
+          slug: newNote.slug,
+          content: newNote.content,
+          tags: newNote.tags,
+          color: newNote.color,
+        })
+        .then((res) => {
+          if (res.data?.data) {
+            const target = notes.value.find((n) => n.id === tempId)
+            if (target) Object.assign(target, res.data.data)
+          }
+        })
+        .catch(() => {})
+    }
+  }
+
+  function updateNote(id: number, patch: Partial<NoteItem>): void {
+    const idx = notes.value.findIndex((n) => n.id === id)
+    if (idx !== -1) {
+      notes.value[idx] = { ...notes.value[idx]!, ...patch, id }
+      notify('Note updated')
+    }
+    if (isLiveSanctum()) {
+      void apiClient.patch(`/notes/${id}`, patch).catch(() => {})
+    }
+  }
+
+  function deleteNote(id: number): void {
+    notes.value = notes.value.filter((n) => n.id !== id)
+    notify('Note deleted')
+    if (isLiveSanctum()) {
+      void apiClient.delete(`/notes/${id}`).catch(() => {})
+    }
   }
 
   function slugify(value: string): string {
@@ -1939,6 +2502,7 @@ export function useDashboardState() {
     categories,
     goals,
     tasks,
+    notes,
     projects,
     skills,
     experiences,
@@ -1950,6 +2514,7 @@ export function useDashboardState() {
     heatmapSlots,
     scheduleEvent,
     scheduleEntries,
+    scheduleTerms,
     createModalMode,
     toastMessage,
     sprintGoalPercent,
@@ -1984,10 +2549,26 @@ export function useDashboardState() {
     moveTaskStatus,
     rescheduleTask,
     fetchSchedulesFromApi,
+    fetchCategoriesFromApi,
+    fetchGoalsFromApi,
+    fetchTasksFromApi,
+    fetchNotesFromApi,
+    addCategory,
+    updateCategory,
+    deleteCategory,
+    addGoal,
+    updateGoal,
+    deleteGoal,
+    addNote,
+    updateNote,
+    deleteNote,
     addScheduleEntry,
     updateScheduleEntry,
     deleteScheduleEntry,
-    restoreDefaultSchedules,
+    createScheduleTerm,
+    deleteScheduleTerm,
+    copyScheduleFromTerm,
+    clearSchedulesByTerm,
     addSubtask,
     deleteSubtask,
     deleteTask,

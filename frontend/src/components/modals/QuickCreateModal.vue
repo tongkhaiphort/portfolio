@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useDashboardState } from '@/composables/useDashboardState'
+import { useDashboardState, WORKSPACE_TODAY_ISO } from '@/composables/useDashboardState'
 import {
   computePointerVelocity,
   createInterruptibleSpring,
@@ -10,6 +10,7 @@ import {
   type VelocitySample,
 } from '@/composables/useAppleMotion'
 import type { TaskPriority } from '@/types/dashboard'
+import { triggerPoEvent } from '@/composables/usePoPet'
 import AppIcon from '@/components/icons/AppIcon.vue'
 
 const { createModalMode, activeCalendarDate, addTask, addProject } = useDashboardState()
@@ -228,7 +229,7 @@ onUnmounted(() => {
 
 function formatDateLabel(iso: string): string {
   if (!iso) return 'Due Today'
-  if (iso === '2024-10-21') return 'Due Today'
+  if (iso === WORKSPACE_TODAY_ISO) return 'Due Today'
   const parsed = new Date(`${iso}T00:00:00`)
   if (Number.isNaN(parsed.getTime())) return iso
   return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -238,21 +239,23 @@ function handleSubmit(): void {
   if (createModalMode.value === 'task') {
     if (!taskTitle.value.trim()) {
       titleError.value = 'Please enter a task title.'
+      triggerPoEvent('error')
       return
     }
     addTask({
       title: taskTitle.value,
       code: taskCode.value,
       priority: taskPriority.value,
-      category_tag: taskCategory.value,
-      start_date: taskDate.value || '2024-10-21',
-      due_date: taskDate.value || '2024-10-21',
+      category_tag: taskCategory.value.trim() || '#General',
+      start_date: taskDate.value || WORKSPACE_TODAY_ISO,
+      due_date: taskDate.value || WORKSPACE_TODAY_ISO,
       due_label: formatDateLabel(taskDate.value),
       is_today: true,
     })
   } else if (createModalMode.value === 'project') {
     if (!projectTitle.value.trim()) {
       titleError.value = 'Please enter a project title.'
+      triggerPoEvent('error')
       return
     }
     addProject({
@@ -344,13 +347,20 @@ function handleSubmit(): void {
             <div class="field-row">
               <label class="field">
                 <span class="field-label">Category</span>
-                <select v-model="taskCategory" class="field-input">
-                  <option value="#Frontend">#Frontend</option>
-                  <option value="#API">#API</option>
-                  <option value="#Security">#Security</option>
-                  <option value="#DesignOps">#DesignOps</option>
-                  <option value="#Assets">#Assets</option>
-                </select>
+                <input
+                  v-model="taskCategory"
+                  type="text"
+                  list="task-category-suggestions"
+                  class="field-input"
+                  placeholder="e.g. #Frontend, #Study..."
+                />
+                <datalist id="task-category-suggestions">
+                  <option value="#Frontend" />
+                  <option value="#API" />
+                  <option value="#Security" />
+                  <option value="#DesignOps" />
+                  <option value="#Assets" />
+                </datalist>
               </label>
 
               <label class="field">

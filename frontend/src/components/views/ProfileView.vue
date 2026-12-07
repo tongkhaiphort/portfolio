@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useDashboardState } from '@/composables/useDashboardState'
 import type { NavSectionId, Profile } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
+import { triggerPoEvent } from '@/composables/usePoPet'
 
 const {
   profile,
@@ -122,7 +123,10 @@ function saveProfileDraft(): void {
   const email = draft.value.email.trim()
   nameError.value = name ? '' : 'Full name is required.'
   emailError.value = email && email.includes('@') ? '' : 'Enter a valid email address.'
-  if (nameError.value || emailError.value) return
+  if (nameError.value || emailError.value) {
+    triggerPoEvent('error')
+    return
+  }
 
   updateProfile(
     {

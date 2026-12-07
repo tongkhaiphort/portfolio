@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useDashboardState } from '@/composables/useDashboardState'
 import type { Certificate, Experience, Skill, SkillExperienceNote } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
+import { triggerPoEvent } from '@/composables/usePoPet'
 
 const props = defineProps<{
   skill: Skill
@@ -88,6 +89,7 @@ async function onImageDrop(event: DragEvent): Promise<void> {
 function submitNewNote(): void {
   if (!newNote.value.title.trim() || !newNote.value.content.trim()) {
     noteError.value = 'Please enter a note title and description.'
+    triggerPoEvent('error')
     return
   }
   addSkillNote(props.skill.id, newNote.value)

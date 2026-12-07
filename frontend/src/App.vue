@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { computed, watch } from 'vue'
 import { useDashboardState } from '@/composables/useDashboardState'
+import { usePoPet } from '@/composables/usePoPet'
 import AppIcon from '@/components/icons/AppIcon.vue'
+import PoPetCompanion from '@/components/pet/PoPetCompanion.vue'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import AppTopbar from '@/components/layout/AppTopbar.vue'
 import KpiRow from '@/components/dashboard/KpiRow.vue'
@@ -34,6 +37,29 @@ const {
 function shareSnapshot(): void {
   notify('Copied dashboard snapshot link')
 }
+
+const { currentPose, triggerPoGreetingIfNeeded } = usePoPet()
+
+const isWorkspaceVisible = computed(
+  () => isAuthenticated.value && activeNav.value !== 'public-portfolio' && activeNav.value !== 'login',
+)
+
+const showPoCompanion = computed(
+  () => isWorkspaceVisible.value || (activeNav.value !== 'public-portfolio' && currentPose.value === 'session_end'),
+)
+
+watch(
+  isWorkspaceVisible,
+  (visible) => {
+    if (!visible) return
+    setTimeout(() => {
+      if (isWorkspaceVisible.value) {
+        triggerPoGreetingIfNeeded()
+      }
+    }, 350)
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -134,6 +160,8 @@ function shareSnapshot(): void {
 
     <QuickCreateModal />
   </div>
+
+  <PoPetCompanion v-if="showPoCompanion" :can-speak="isWorkspaceVisible" />
 
   <Transition name="toast-fade">
     <div
@@ -310,14 +338,19 @@ function shareSnapshot(): void {
   align-items: stretch;
 }
 
-.bento-work,
+.bento-work {
+  grid-column: 1 / span 8;
+  grid-row: 1;
+}
+
 .bento-priority {
-  grid-column: span 8;
+  grid-column: 1 / span 8;
+  grid-row: 2;
 }
 
 .bento-stream {
-  grid-column: span 4;
-  grid-row: span 2;
+  grid-column: 9 / span 4;
+  grid-row: 1 / span 2;
   min-width: 0;
 }
 
@@ -386,9 +419,6 @@ function shareSnapshot(): void {
   .bento-priority,
   .bento-stream {
     grid-column: span 2;
-  }
-
-  .bento-stream {
     grid-row: auto;
   }
 }

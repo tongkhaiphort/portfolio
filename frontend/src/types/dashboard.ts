@@ -109,6 +109,22 @@ export interface Goal {
   is_pinned: boolean
 }
 
+export interface NoteItem {
+  id: number
+  category_id: number | null
+  goal_id: number | null
+  project_id: number | null
+  task_id: number | null
+  title: string
+  slug: string
+  content: string | null
+  tags: string[]
+  color: string | null
+  is_pinned: boolean
+  is_archived: boolean
+  is_public: boolean
+}
+
 export interface Project {
   id: number
   category_id: number | null
@@ -252,6 +268,15 @@ export interface ScheduleEvent {
 
 export type ScheduleGroup = 'school' | 'daily' | 'work' | 'personal'
 export type ScheduleColor = 'emerald' | 'blue' | 'amber' | 'violet' | 'rose' | 'cyan' | 'slate'
+
+export interface ScheduleTerm {
+  id: string
+  name: string
+  date_from: string
+  date_end: string
+  time_from: string
+  time_end: string
+}
 
 export interface ScheduleEntry {
   id: number

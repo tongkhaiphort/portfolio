@@ -11,6 +11,7 @@ const {
   activeCalendarDate,
   setActiveCalendarDate,
   toggleTaskDone,
+  moveTaskStatus,
   toggleSubtask,
   addTask,
 } = useDashboardState()
@@ -211,6 +212,21 @@ function priorityLabel(priority: string): string {
         </div>
 
         <div class="task-right">
+          <button
+            v-if="task.status === 'todo'"
+            type="button"
+            class="start-task-btn"
+            title="Start working on this task"
+            @click="moveTaskStatus(task.id, 'in_progress')"
+          >
+            Start
+          </button>
+          <span
+            v-else-if="task.status === 'in_progress'"
+            class="working-pill"
+          >
+            Working
+          </span>
           <span
             v-if="task.status === 'done'"
             class="priority-pill done-pill"
@@ -596,6 +612,31 @@ function priorityLabel(priority: string): string {
   background: var(--success-bg);
   border-color: var(--success-border);
   color: var(--success-text);
+}
+
+.start-task-btn {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.1);
+  color: var(--accent-primary-text, #60a5fa);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.start-task-btn:hover {
+  background: rgba(59, 130, 246, 0.22);
+}
+
+.working-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.14);
+  color: var(--accent-primary-text, #60a5fa);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .assignee-circle {

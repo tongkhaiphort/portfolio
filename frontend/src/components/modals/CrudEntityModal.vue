@@ -10,6 +10,7 @@ import type {
   Skill,
 } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
+import { triggerPoEvent } from '@/composables/usePoPet'
 
 export type CrudEntityKind =
   | 'project'
@@ -266,6 +267,7 @@ function handleSubmit(): void {
   if (kind === 'project') {
     if (!projectForm.value.title.trim()) {
       formError.value = 'Project title is required.'
+      triggerPoEvent('error')
       return
     }
     const payload = {
@@ -286,6 +288,7 @@ function handleSubmit(): void {
   } else if (kind === 'skill') {
     if (!skillForm.value.name.trim()) {
       formError.value = 'Skill name is required.'
+      triggerPoEvent('error')
       return
     }
     const payload = {
@@ -302,6 +305,7 @@ function handleSubmit(): void {
   } else if (kind === 'experience') {
     if (!expForm.value.position.trim() || !expForm.value.company.trim()) {
       formError.value = 'Position and Company are required.'
+      triggerPoEvent('error')
       return
     }
     const payload = {
@@ -326,6 +330,7 @@ function handleSubmit(): void {
   } else if (kind === 'education') {
     if (!eduForm.value.degree.trim() || !eduForm.value.institution.trim()) {
       formError.value = 'Degree and Institution are required.'
+      triggerPoEvent('error')
       return
     }
     const payload = {
@@ -344,6 +349,7 @@ function handleSubmit(): void {
   } else if (kind === 'certificate') {
     if (!certForm.value.name.trim()) {
       formError.value = 'Certificate name is required.'
+      triggerPoEvent('error')
       return
     }
     const payload = {
@@ -361,6 +367,7 @@ function handleSubmit(): void {
   } else if (kind === 'message') {
     if (!msgForm.value.name.trim() || !msgForm.value.email.trim() || !msgForm.value.subject.trim()) {
       formError.value = 'Sender name, email, and subject are required.'
+      triggerPoEvent('error')
       return
     }
     const payload = {

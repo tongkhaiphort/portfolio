@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useDashboardState } from '@/composables/useDashboardState'
+import { useDashboardState, WORKSPACE_TODAY_ISO } from '@/composables/useDashboardState'
 import type { Task, TaskPriority } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
 import TaskDetailsPanel from '@/components/todo/TaskDetailsPanel.vue'
@@ -8,7 +8,7 @@ import DateFilterPicker, { type DateFilterPreset } from '@/components/todo/DateF
 
 type CalendarScale = 'month' | 'week' | 'day'
 
-const TODAY_ISO = '2024-10-21'
+const TODAY_ISO = WORKSPACE_TODAY_ISO
 
 const {
   tasks,
@@ -39,9 +39,8 @@ const duePreset = ref<DateFilterPreset>('all')
 const selectedDateFilter = ref<string | null>(null)
 const confirmClearAll = ref(false)
 const showFilterBar = ref(true)
-const inspectorOpen = ref(true)
+const inspectorOpen = ref(false)
 const inspectorExpanded = ref(false)
-const streamsExpanded = ref(true)
 
 const calendarScale = ref<CalendarScale>('month')
 
@@ -81,18 +80,6 @@ const draggingTaskId = ref<number | null>(null)
 const dragOverIso = ref<string | null>(null)
 const dayQuickTitle = ref('')
 
-const taskStreams = ref([
-  { id: 'sprint', label: 'Sprint Backlog', tag: '#DesignOps', color: '#1e40af', checked: true },
-  { id: 'api', label: 'API & Backend', tag: '#API', color: '#d97706', checked: true },
-  { id: 'security', label: 'Security & Auth', tag: '#Security', color: '#ef4444', checked: true },
-  { id: 'frontend', label: 'Frontend UI/UX', tag: '#Frontend', color: '#1d4ed8', checked: true },
-  { id: 'assets', label: 'Deployments', tag: '#Assets', color: '#3b82f6', checked: true },
-])
-
-const enabledStreamTags = computed(
-  () => new Set(taskStreams.value.filter((s) => s.checked).map((s) => s.tag)),
-)
-
 const categoryOptions = computed(() => {
   const set = new Set<string>()
   tasks.value.forEach((t) => {
@@ -120,8 +107,7 @@ const hasActiveFilters = computed(
     quickPersonFilter.value.trim() !== '' ||
     priorityFilter.value !== 'all' ||
     categoryFilter.value !== 'all' ||
-    duePreset.value !== 'all' ||
-    taskStreams.value.some((s) => !s.checked),
+    duePreset.value !== 'all',
 )
 
 const filteredTasks = computed(() => {
@@ -129,9 +115,6 @@ const filteredTasks = computed(() => {
   const pq = quickPersonFilter.value.trim().toLowerCase()
 
   return tasks.value.filter((task) => {
-    if (!enabledStreamTags.value.has(task.category_tag)) {
-      return false
-    }
     if (q) {
       const hit =
         task.title.toLowerCase().includes(q) ||
@@ -334,7 +317,6 @@ function selectDay(iso: string): void {
   const dayTasks = tasksForDate(iso)
   if (dayTasks[0]) {
     selectTask(dayTasks[0].id)
-    inspectorOpen.value = true
   }
 }
 
@@ -390,9 +372,6 @@ function resetFilters(): void {
   categoryFilter.value = 'all'
   duePreset.value = 'all'
   selectedDateFilter.value = null
-  taskStreams.value.forEach((s) => {
-    s.checked = true
-  })
 }
 
 function onDragStartTask(taskId: number): void {
@@ -420,7 +399,6 @@ function submitDayQuickTask(): void {
     is_today: selectedDateIso.value === TODAY_ISO,
   })
   dayQuickTitle.value = ''
-  inspectorOpen.value = true
 }
 
 function pillClassForTask(task: Task): string {
@@ -668,29 +646,6 @@ onUnmounted(() => {
             class="quick-person-input"
             placeholder="Quick filter or person..."
           />
-        </div>
-
-        <!-- Task Streams -->
-        <div class="card streams-card">
-          <button type="button" class="streams-head" @click="streamsExpanded = !streamsExpanded">
-            <span>TASK STREAMS</span>
-            <AppIcon
-              :name="streamsExpanded ? 'chevron-down' : 'chevron-right'"
-              :size="13"
-            />
-          </button>
-
-          <div v-if="streamsExpanded" class="streams-list">
-            <label
-              v-for="stream in taskStreams"
-              :key="stream.id"
-              class="stream-row"
-            >
-              <input v-model="stream.checked" type="checkbox" class="stream-checkbox" />
-              <span class="stream-label">{{ stream.label }}</span>
-              <span class="stream-dot" :style="{ backgroundColor: stream.color }" />
-            </label>
-          </div>
         </div>
       </aside>
 
@@ -1330,59 +1285,6 @@ onUnmounted(() => {
   outline: none;
   background: transparent;
   font-size: 12px;
-}
-
-.streams-card {
-  padding: 12px 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.streams-head {
-  width: 100%;
-  border: none;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-}
-
-.streams-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.stream-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.stream-checkbox {
-  accent-color: var(--accent-primary);
-  width: 14px;
-  height: 14px;
-  cursor: pointer;
-}
-
-.stream-label {
-  flex: 1;
-}
-
-.stream-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  flex-shrink: 0;
 }
 
 /* Main Calendar */

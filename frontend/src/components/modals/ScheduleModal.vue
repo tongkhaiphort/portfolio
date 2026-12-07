@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useDashboardState } from '@/composables/useDashboardState'
 import type { ScheduleColor, ScheduleEntry, ScheduleGroup } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
+import { triggerPoEvent } from '@/composables/usePoPet'
 
 export interface SchedulePrefill {
   day_of_week?: number | null
@@ -10,7 +11,9 @@ export interface SchedulePrefill {
   end_time?: string
   schedule_group?: ScheduleGroup
   spans_all_days?: boolean
+  category?: string
 }
+
 
 const props = defineProps<{
   open: boolean
@@ -22,7 +25,12 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { addScheduleEntry, updateScheduleEntry, deleteScheduleEntry } = useDashboardState()
+const { scheduleTerms, addScheduleEntry, updateScheduleEntry, deleteScheduleEntry } = useDashboardState()
+
+const termPresetChips = computed(() => {
+  const names = scheduleTerms.value.map((t) => t.name)
+  return names.length > 0 ? names : ['Y1', 'Y1 M1', 'Y1 M2', 'Y2']
+})
 
 const weekdayOptions = [
   { id: 1, short: 'Mon', label: 'Monday' },
@@ -111,7 +119,7 @@ watch(
         end_time: props.prefill?.end_time ?? '09:00',
         location: '',
         instructor: '',
-        category: props.prefill?.schedule_group === 'daily' ? 'Routine' : 'Core Class',
+        category: props.prefill?.category ?? (props.prefill?.schedule_group === 'daily' ? 'Routine' : 'Y2 M1'),
         color: 'blue',
         spans_all_days: Boolean(props.prefill?.spans_all_days),
         specific_date: '',
@@ -148,10 +156,12 @@ function handleSubmit(): void {
   const title = form.value.title.trim()
   if (!title) {
     formError.value = 'Please enter a subject or activity title.'
+    triggerPoEvent('error')
     return
   }
   if (!form.value.start_time || !form.value.end_time || form.value.end_time <= form.value.start_time) {
     formError.value = 'End time must be after start time.'
+    triggerPoEvent('error')
     return
   }
 
@@ -359,10 +369,22 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             </div>
 
             <div class="field-row three-col">
-              <label class="field-group">
-                <span class="field-label">Category</span>
-                <input v-model="form.category" type="text" class="field-input" placeholder="Core Class, Lab, Study" />
-              </label>
+              <div class="field-group">
+                <span class="field-label">Term / Category</span>
+                <input v-model="form.category" type="text" class="field-input" placeholder="Y1 M1, Y1 M2, Y2 M1..." />
+                <div class="term-chip-row">
+                  <button
+                    v-for="term in termPresetChips"
+                    :key="term"
+                    type="button"
+                    class="dur-chip mono"
+                    :class="{ active: form.category === term }"
+                    @click="form.category = term"
+                  >
+                    {{ term }}
+                  </button>
+                </div>
+              </div>
 
               <label class="field-group">
                 <span class="field-label">Instructor / Lead</span>
@@ -617,9 +639,18 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   font-size: 11px;
 }
 
+.dur-chip.active,
 .dur-chip:hover {
   border-color: var(--accent-soft-border);
   color: var(--text-primary);
+  background: var(--accent-soft);
+}
+
+.term-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
 }
 
 .swatch-dot {

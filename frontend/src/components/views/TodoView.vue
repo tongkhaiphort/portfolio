@@ -43,7 +43,7 @@ watch([duePreset, selectedDateFilter], ([preset, dateIso]) => {
 })
 const confirmClearAll = ref(false)
 const showFilterBar = ref(true)
-const inspectorOpen = ref(true)
+const inspectorOpen = ref(false)
 const inspectorExpanded = ref(false)
 
 const expandedColumns = ref<Record<string, boolean>>({})
@@ -103,7 +103,7 @@ const filteredTasks = computed(() => {
       }
       if (duePreset.value === 'today') {
         const matchesToday =
-          task.is_today || task.due_date === '2024-10-21' || task.start_date === '2024-10-21'
+          task.is_today || task.due_date === WORKSPACE_TODAY_ISO || task.start_date === WORKSPACE_TODAY_ISO
         if (!matchesToday) return false
       }
       if (duePreset.value === 'upcoming' && (task.status === 'done' || task.is_overdue)) {
@@ -247,7 +247,6 @@ function submitInlineTask(col: KanbanColumn): void {
   })
   inlineTaskTitle.value = ''
   inlineAddingCol.value = null
-  inspectorOpen.value = true
 }
 
 function onDragStart(taskId: number): void {

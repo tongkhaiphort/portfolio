@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useDashboardState } from '@/composables/useDashboardState'
+import { useDashboardState, WORKSPACE_TODAY_ISO } from '@/composables/useDashboardState'
 import {
   computePointerVelocity,
   createInterruptibleSpring,
@@ -10,6 +10,7 @@ import {
   type VelocitySample,
 } from '@/composables/useAppleMotion'
 import type { Subtask, TaskPriority, TaskStatus } from '@/types/dashboard'
+import { triggerPoEvent } from '@/composables/usePoPet'
 import AppIcon from '@/components/icons/AppIcon.vue'
 
 const emit = defineEmits<{
@@ -253,6 +254,7 @@ function handleSave(): void {
   if (!t) return
   if (!draftTitle.value.trim()) {
     titleError.value = 'Task title cannot be empty.'
+    triggerPoEvent('error')
     return
   }
 
@@ -294,7 +296,7 @@ function setQuickDueDate(offsetDays: number | null): void {
     draftDueDate.value = ''
     return
   }
-  const base = new Date('2024-10-21T00:00:00')
+  const base = new Date(`${WORKSPACE_TODAY_ISO}T00:00:00`)
   base.setDate(base.getDate() + offsetDays)
   const y = base.getFullYear()
   const m = String(base.getMonth() + 1).padStart(2, '0')

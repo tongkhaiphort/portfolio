@@ -9,17 +9,59 @@ type ScheduleViewMode = 'weekly' | 'daily'
 
 const {
   scheduleEntries,
+  scheduleTerms,
   addScheduleEntry,
   updateScheduleEntry,
   deleteScheduleEntry,
-  restoreDefaultSchedules,
+  createScheduleTerm,
+  deleteScheduleTerm,
+  copyScheduleFromTerm,
+  clearSchedulesByTerm,
   notify,
 } = useDashboardState()
 
 const viewMode = ref<ScheduleViewMode>('weekly')
 const groupFilter = ref<'all' | ScheduleGroup>('all')
+const termFilter = ref<string>('all')
+const creatingTerm = ref(false)
+const copyingOpen = ref(false)
+const copySourceTerm = ref('')
+const confirmClearSubjects = ref(false)
+const confirmDeleteTerm = ref(false)
+const termForm = ref({
+  name: 'Y1',
+  date_from: '',
+  date_end: '',
+  time_from: '08:00',
+  time_end: '10:00',
+})
 const showWeekend = ref(false)
 const searchQuery = ref('')
+
+const availableTerms = computed(() => {
+  const map = new Map<string, { name: string; date_from: string; date_end: string; time_from: string; time_end: string }>()
+  for (const t of scheduleTerms.value) {
+    map.set(t.name.toUpperCase(), t)
+  }
+  for (const entry of scheduleEntries.value) {
+    const cat = entry.category?.trim().toUpperCase()
+    if (cat && !map.has(cat)) {
+      map.set(cat, { name: cat, date_from: '', date_end: '', time_from: '08:00', time_end: '10:00' })
+    }
+  }
+  return Array.from(map.values())
+})
+
+const activeTermMeta = computed(() => {
+  if (termFilter.value === 'all') return null
+  return availableTerms.value.find((t) => t.name === termFilter.value.toUpperCase()) ?? null
+})
+
+const copyableSourceTerms = computed(() =>
+  availableTerms.value.filter(
+    (t) => t.name !== termFilter.value.toUpperCase() && termCount(t.name) > 0,
+  ),
+)
 
 // Selected weekday (1 = Mon .. 7 = Sun); defaults to current real weekday or Monday
 const jsDay = new Date().getDay()
@@ -30,7 +72,6 @@ const selectedDay = ref<number>(todayIsoWeekday)
 const modalOpen = ref(false)
 const editingEntry = ref<ScheduleEntry | null>(null)
 const modalPrefill = ref<SchedulePrefill | null>(null)
-const confirmReset = ref(false)
 
 // Inline quick add in Daily Schedule view
 const quickDayForm = ref({
@@ -70,6 +111,9 @@ const filteredEntries = computed(() => {
     if (groupFilter.value !== 'all' && entry.schedule_group !== groupFilter.value) {
       return false
     }
+    if (termFilter.value !== 'all' && (entry.category ?? '').toUpperCase() !== termFilter.value.toUpperCase()) {
+      return false
+    }
     if (q) {
       const hit =
         entry.title.toLowerCase().includes(q) ||
@@ -83,12 +127,78 @@ const filteredEntries = computed(() => {
   })
 })
 
+function termCount(term: string): number {
+  if (term === 'all') return scheduleEntries.value.length
+  return scheduleEntries.value.filter((e) => (e.category ?? '').toUpperCase() === term.toUpperCase()).length
+}
+
+function submitNewTerm(): void {
+  const created = createScheduleTerm(termForm.value)
+  if (!created) return
+  termFilter.value = created.name
+  creatingTerm.value = false
+  termForm.value = {
+    name: '',
+    date_from: '',
+    date_end: '',
+    time_from: '08:00',
+    time_end: '10:00',
+  }
+}
+
+function submitCopyOldSchedule(): void {
+  if (termFilter.value === 'all' || !copySourceTerm.value) return
+  copyScheduleFromTerm(copySourceTerm.value, termFilter.value)
+  copyingOpen.value = false
+  copySourceTerm.value = ''
+}
+
+function selectTermFilter(name: string): void {
+  termFilter.value = name
+  confirmDeleteTerm.value = false
+  confirmClearSubjects.value = false
+}
+
+function handleDeleteTermClick(): void {
+  if (termFilter.value === 'all') return
+  if (!confirmDeleteTerm.value) {
+    confirmDeleteTerm.value = true
+    return
+  }
+  const targetName = termFilter.value
+  if (termCount(targetName) > 0) {
+    clearSchedulesByTerm(targetName)
+  }
+  const match = scheduleTerms.value.find(
+    (t) => t.name.trim().toUpperCase() === targetName.trim().toUpperCase(),
+  )
+  if (match) {
+    deleteScheduleTerm(match.id)
+  }
+  termFilter.value = 'all'
+  confirmDeleteTerm.value = false
+  notify(`Deleted term "${targetName}"`)
+}
+
+function handleClearSubjects(): void {
+  if (!confirmClearSubjects.value) {
+    confirmClearSubjects.value = true
+    setTimeout(() => {
+      confirmClearSubjects.value = false
+    }, 3000)
+    return
+  }
+  clearSchedulesByTerm(termFilter.value)
+  confirmClearSubjects.value = false
+}
+
 function groupCount(groupId: 'all' | ScheduleGroup): number {
   if (groupId === 'all') return scheduleEntries.value.length
   return scheduleEntries.value.filter((e) => e.schedule_group === groupId).length
 }
 
 const standardSchoolTimes = [
+  '07:00',
   '08:00',
   '09:00',
   '10:00',
@@ -102,6 +212,9 @@ const standardSchoolTimes = [
 
 const timeRows = computed(() => {
   const slots = new Set<string>(groupFilter.value === 'daily' ? [] : standardSchoolTimes)
+  if (activeTermMeta.value?.time_from) {
+    slots.add(activeTermMeta.value.time_from.slice(0, 5))
+  }
   filteredEntries.value.forEach((entry) => {
     if (entry.start_time) {
       slots.add(entry.start_time.slice(0, 5))
@@ -176,9 +289,14 @@ function addOneHour(hhmm: string): string {
 
 function openCreateModal(prefill?: SchedulePrefill): void {
   editingEntry.value = null
-  modalPrefill.value = prefill ?? {
+  const termMeta = activeTermMeta.value
+  modalPrefill.value = {
     day_of_week: viewMode.value === 'daily' ? selectedDay.value : 1,
     schedule_group: groupFilter.value === 'all' ? 'school' : groupFilter.value,
+    category: termMeta?.name,
+    start_time: termMeta?.time_from || undefined,
+    end_time: termMeta?.time_end || undefined,
+    ...prefill,
   }
   modalOpen.value = true
 }
@@ -216,18 +334,6 @@ function submitQuickDayBlock(): void {
 
   quickDayForm.value.title = ''
   quickDayForm.value.subtitle = ''
-}
-
-function handleResetSample(): void {
-  if (!confirmReset.value) {
-    confirmReset.value = true
-    setTimeout(() => {
-      confirmReset.value = false
-    }, 3000)
-    return
-  }
-  restoreDefaultSchedules()
-  confirmReset.value = false
 }
 
 function toggleEntryActive(entry: ScheduleEntry): void {
@@ -277,14 +383,22 @@ function toggleEntryActive(entry: ScheduleEntry): void {
           </button>
         </div>
 
-        <button type="button" class="btn" @click="handleResetSample">
-          <AppIcon name="refresh" :size="13" />
-          <span>{{ confirmReset ? 'Click Again to Reset' : 'Reset Sample' }}</span>
+        <button type="button" class="btn" @click="handleClearSubjects">
+          <AppIcon name="trash" :size="13" />
+          <span>
+            {{
+              confirmClearSubjects
+                ? 'Click Again to Clear'
+                : termFilter === 'all'
+                  ? 'Clear All Subjects'
+                  : `Clear ${termFilter}`
+            }}
+          </span>
         </button>
 
         <button type="button" class="btn btn-primary" @click="openCreateModal()">
           <AppIcon name="plus" :size="14" />
-          <span>Add Schedule</span>
+          <span>Add Subject</span>
         </button>
       </div>
     </div>
@@ -326,6 +440,113 @@ function toggleEntryActive(entry: ScheduleEntry): void {
           {{ showWeekend ? 'Mon – Sun (7d)' : 'Mon – Fri (5d)' }}
         </button>
       </div>
+    </div>
+
+    <!-- Academic Year / Term Strip & Creator -->
+    <div v-if="groupFilter === 'all' || groupFilter === 'school'" class="card term-toolbar">
+      <div class="term-toolbar-top">
+        <div class="group-pills">
+          <span class="term-strip-label mono">TERM</span>
+          <button
+            type="button"
+            class="group-pill"
+            :class="{ active: termFilter === 'all' }"
+            @click="selectTermFilter('all')"
+          >
+            <span>All Terms</span>
+            <span class="group-count mono">{{ termCount('all') }}</span>
+          </button>
+          <button
+            v-for="term in availableTerms"
+            :key="term.name"
+            type="button"
+            class="group-pill mono"
+            :class="{ active: termFilter === term.name }"
+            @click="selectTermFilter(term.name)"
+          >
+            <span>{{ term.name }}</span>
+            <span class="group-count">{{ termCount(term.name) }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="group-pill term-new-btn"
+            @click="creatingTerm = !creatingTerm"
+          >
+            <AppIcon name="plus" :size="11" />
+            <span>{{ creatingTerm ? 'Close' : 'Create Term (Y1, Y2...)' }}</span>
+          </button>
+        </div>
+
+        <div v-if="termFilter !== 'all'" class="term-actions-right">
+          <div v-if="activeTermMeta && (activeTermMeta.date_from || activeTermMeta.time_from)" class="term-meta-badge mono">
+            <span v-if="activeTermMeta.date_from || activeTermMeta.date_end">
+              {{ activeTermMeta.date_from || '...' }} → {{ activeTermMeta.date_end || '...' }}
+            </span>
+            <span v-if="activeTermMeta.time_from || activeTermMeta.time_end">
+              · {{ activeTermMeta.time_from || '08:00' }}–{{ activeTermMeta.time_end || '10:00' }}
+            </span>
+          </div>
+
+          <div v-if="copyableSourceTerms.length > 0" class="copy-term-wrap">
+            <button
+              v-if="!copyingOpen"
+              type="button"
+              class="group-pill"
+              @click="copySourceTerm = copyableSourceTerms[0]?.name ?? ''; copyingOpen = true"
+            >
+              <AppIcon name="refresh" :size="11" />
+              <span>Copy Old Schedule</span>
+            </button>
+            <form v-else class="term-add-form" @submit.prevent="submitCopyOldSchedule">
+              <select v-model="copySourceTerm" class="term-select mono">
+                <option v-for="src in copyableSourceTerms" :key="src.name" :value="src.name">
+                  Copy from {{ src.name }} ({{ termCount(src.name) }})
+                </option>
+              </select>
+              <button type="submit" class="group-pill active">Copy</button>
+              <button type="button" class="group-pill" @click="copyingOpen = false">Cancel</button>
+            </form>
+          </div>
+
+          <button
+            type="button"
+            class="group-pill term-delete-btn"
+            :class="{ confirming: confirmDeleteTerm }"
+            @click="handleDeleteTermClick"
+            @mouseleave="confirmDeleteTerm = false"
+          >
+            <AppIcon name="trash" :size="11" />
+            <span>{{ confirmDeleteTerm ? `Confirm Delete ${termFilter}` : 'Delete Term' }}</span>
+          </button>
+        </div>
+      </div>
+
+      <form v-if="creatingTerm" class="term-creator-form" @submit.prevent="submitNewTerm">
+        <label class="term-field">
+          <span class="mono">Term Name *</span>
+          <input v-model="termForm.name" type="text" class="term-field-input mono" placeholder="e.g. Y1, Y1 M1, Y2" required />
+        </label>
+        <label class="term-field">
+          <span class="mono">Date From</span>
+          <input v-model="termForm.date_from" type="date" class="term-field-input mono" />
+        </label>
+        <label class="term-field">
+          <span class="mono">Date End</span>
+          <input v-model="termForm.date_end" type="date" class="term-field-input mono" />
+        </label>
+        <label class="term-field">
+          <span class="mono">Time From</span>
+          <input v-model="termForm.time_from" type="time" class="term-field-input mono" />
+        </label>
+        <label class="term-field">
+          <span class="mono">Time End</span>
+          <input v-model="termForm.time_end" type="time" class="term-field-input mono" />
+        </label>
+        <div class="term-creator-btns">
+          <button type="submit" class="btn btn-primary">Save Term</button>
+        </div>
+      </form>
     </div>
 
     <!-- WEEKLY TIMETABLE VIEW -->
@@ -730,6 +951,123 @@ function toggleEntryActive(entry: ScheduleEntry): void {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.term-toolbar {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.term-toolbar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.term-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.term-meta-badge {
+  font-size: 11px;
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.term-creator-form {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+.term-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.term-field span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.term-field-input,
+.term-select {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.term-creator-btns {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .term-creator-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.term-strip-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-right: 4px;
+}
+
+.term-new-btn {
+  border-style: dashed;
+}
+
+.term-delete-btn {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.28);
+}
+
+.term-delete-btn:hover,
+.term-delete-btn.confirming {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fecaca;
+}
+
+.term-add-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.term-add-input {
+  width: 96px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-primary-top);
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  outline: none;
 }
 
 .search-box {
