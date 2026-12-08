@@ -256,6 +256,18 @@ class ModelsAndMigrationsTest extends TestCase
     public function test_migrations_can_roll_back_and_remigrate(): void
     {
         $this->artisan('migrate:rollback', ['--step' => 1])->assertExitCode(0);
+        $this->assertFalse(Schema::hasTable('task_attachments'));
+        $this->assertTrue(Schema::hasTable('telegram_connections'));
+
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertExitCode(0);
+        $this->assertFalse(Schema::hasTable('telegram_connections'));
+        $this->assertTrue(Schema::hasTable('monthly_reviews'));
+
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertExitCode(0);
+        $this->assertFalse(Schema::hasTable('monthly_reviews'));
+        $this->assertTrue(Schema::hasTable('schedules'));
+
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertExitCode(0);
         $this->assertFalse(Schema::hasTable('schedules'));
         $this->assertTrue(Schema::hasColumn('tasks', 'project_id'));
 
@@ -270,5 +282,8 @@ class ModelsAndMigrationsTest extends TestCase
         $this->assertTrue(Schema::hasTable('profiles'));
         $this->assertTrue(Schema::hasColumn('tasks', 'project_id'));
         $this->assertTrue(Schema::hasTable('schedules'));
+        $this->assertTrue(Schema::hasTable('monthly_reviews'));
+        $this->assertTrue(Schema::hasTable('telegram_connections'));
+        $this->assertTrue(Schema::hasTable('task_attachments'));
     }
 }

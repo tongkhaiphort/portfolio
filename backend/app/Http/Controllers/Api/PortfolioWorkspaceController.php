@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Models\Skill;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\TelegramBotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -43,6 +44,12 @@ class PortfolioWorkspaceController extends Controller
             'ip_address' => $request->ip(),
             'user_agent' => substr((string) $request->userAgent(), 0, 500),
         ]);
+
+        try {
+            app(TelegramBotService::class)->notifyNewContact($contact);
+        } catch (\Throwable) {
+            // Contact inquiry still succeeds even if Telegram notification fails
+        }
 
         return response()->json([
             'ok' => true,

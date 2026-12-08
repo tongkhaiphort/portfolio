@@ -51,8 +51,10 @@ import type {
   SkillExperienceNote,
   Subtask,
   Task,
+  TaskAttachment,
   TaskPriority,
   TaskStatus,
+  TelegramBotStatus,
   TodoGroupBy,
   TodoViewMode,
 } from '@/types/dashboard'
@@ -748,7 +750,7 @@ export function useDashboardState() {
       id: raw.id,
       code: raw.code ?? `TSK-${raw.id}`,
       category_id: raw.category_id ?? raw.category?.id ?? null,
-      category_tag: raw.category_tag ?? hashTagFromTags ?? (raw.category?.name ? `#${raw.category.name}` : '#Workspace'),
+      category_tag: raw.category_tag ?? hashTagFromTags ?? (raw.category?.name ? `#${raw.category.name}` : ''),
       goal_id: raw.goal_id ?? null,
       project_id: raw.project_id ?? null,
       title: raw.title,
@@ -770,6 +772,7 @@ export function useDashboardState() {
       completion_badge: raw.completion_badge ?? (normalizedStatus === 'done' ? 'Finished' : undefined),
       kanban_order: raw.kanban_order ?? 0,
       subtasks: Array.isArray(raw.subtasks) ? raw.subtasks : [],
+      attachments: Array.isArray(raw.attachments) ? raw.attachments : [],
     }
   }
 
@@ -939,6 +942,131 @@ export function useDashboardState() {
     notify(`Removed saved record for ${month}`)
     if (isLiveSanctum()) {
       void apiClient.delete(`/monthly-reviews/${month}`).catch(() => {})
+    }
+  }
+
+  async function fetchTelegramStatus(): Promise<{ ok: boolean; status?: TelegramBotStatus; error?: string }> {
+    if (!isLiveSanctum()) {
+      return { ok: false, error: 'Connect to the Laravel API to manage Telegram Bot.' }
+    }
+    try {
+      const res = await apiClient.get<TelegramBotStatus & { ok?: boolean }>('/telegram/status', { timeout: 6000 })
+      return { ok: true, status: res.data }
+    } catch (error) {
+      return { ok: false, error: extractApiError(error, 'Could not fetch Telegram Bot status.') }
+    }
+  }
+
+  async function generateTelegramLinkToken(): Promise<{
+    ok: boolean
+    link_token?: string
+    link_command?: string
+    deep_link?: string | null
+    error?: string
+  }> {
+    if (!isLiveSanctum()) {
+      return { ok: false, error: 'Laravel API must be connected to generate a link code.' }
+    }
+    try {
+      const res = await apiClient.post<{
+        ok?: boolean
+        link_token?: string
+        link_command?: string
+        deep_link?: string | null
+      }>('/telegram/link-token')
+      notify('Generated Telegram link code')
+      return {
+        ok: true,
+        link_token: res.data.link_token,
+        link_command: res.data.link_command,
+        deep_link: res.data.deep_link ?? null,
+      }
+    } catch (error) {
+      triggerPoEvent('error')
+      return { ok: false, error: extractApiError(error, 'Failed to generate Telegram link code.') }
+    }
+  }
+
+  async function updateTelegramPreferences(patch: {
+    chat_id?: string | null
+    is_active?: boolean
+    notify_new_contact?: boolean
+    notify_deadlines?: boolean
+    notify_daily_summary?: boolean
+  }): Promise<{ ok: boolean; error?: string }> {
+    if (!isLiveSanctum()) {
+      return { ok: false, error: 'Laravel API must be connected.' }
+    }
+    try {
+      await apiClient.put('/telegram/preferences', patch)
+      notify('Telegram settings saved')
+      return { ok: true }
+    } catch (error) {
+      triggerPoEvent('error')
+      return { ok: false, error: extractApiError(error, 'Failed to save Telegram preferences.') }
+    }
+  }
+
+  async function sendTelegramTest(): Promise<{ ok: boolean; message?: string; error?: string }> {
+    if (!isLiveSanctum()) {
+      return { ok: false, error: 'Laravel API must be connected.' }
+    }
+    try {
+      const res = await apiClient.post<{ ok?: boolean; message?: string }>('/telegram/test')
+      notify(res.data.message || 'Test ping sent to Telegram')
+      return { ok: true, message: res.data.message }
+    } catch (error) {
+      triggerPoEvent('error')
+      return { ok: false, error: extractApiError(error, 'Could not send test message to Telegram.') }
+    }
+  }
+
+  async function sendTelegramDigest(): Promise<{ ok: boolean; message?: string; error?: string }> {
+    if (!isLiveSanctum()) {
+      return { ok: false, error: 'Laravel API must be connected.' }
+    }
+    try {
+      const res = await apiClient.post<{ ok?: boolean; message?: string }>('/telegram/digest')
+      notify(res.data.message || 'Daily brief sent to Telegram')
+      return { ok: true, message: res.data.message }
+    } catch (error) {
+      triggerPoEvent('error')
+      return { ok: false, error: extractApiError(error, 'Could not send digest to Telegram.') }
+    }
+  }
+
+  async function registerTelegramWebhook(url?: string): Promise<{
+    ok: boolean
+    webhook_url?: string
+    error?: string
+  }> {
+    if (!isLiveSanctum()) {
+      return { ok: false, error: 'Laravel API must be connected.' }
+    }
+    try {
+      const res = await apiClient.post<{ ok?: boolean; webhook_url?: string }>(
+        '/telegram/webhook/register',
+        url ? { url } : {},
+      )
+      notify('Registered Telegram webhook')
+      return { ok: true, webhook_url: res.data.webhook_url }
+    } catch (error) {
+      triggerPoEvent('error')
+      return { ok: false, error: extractApiError(error, 'Could not register Telegram webhook.') }
+    }
+  }
+
+  async function disconnectTelegram(): Promise<{ ok: boolean; error?: string }> {
+    if (!isLiveSanctum()) {
+      return { ok: false, error: 'Laravel API must be connected.' }
+    }
+    try {
+      await apiClient.delete('/telegram/connection')
+      notify('Telegram chat disconnected')
+      return { ok: true }
+    } catch (error) {
+      triggerPoEvent('error')
+      return { ok: false, error: extractApiError(error, 'Could not disconnect Telegram chat.') }
     }
   }
 
@@ -1502,12 +1630,44 @@ export function useDashboardState() {
     workActivityOverrides.value[`${iso}-${hourIndex}`] = nextLevel
   }
 
+  function normalizeCategoryTagInput(raw: string): string {
+    const trimmed = raw.trim()
+    if (!trimmed) return ''
+    return trimmed.startsWith('#') ? trimmed : `#${trimmed}`
+  }
+
+  function buildTagsWithCategory(existingTags: string[] | undefined, nextCategory: string): string[] {
+    const preserved = (existingTags ?? []).filter((tag) => !tag.trim().startsWith('#'))
+    return nextCategory ? [nextCategory, ...preserved] : preserved
+  }
+
   function updateTask(taskId: number, patch: Partial<Task>): void {
     const task = tasks.value.find((item) => item.id === taskId)
     if (!task) return
 
     const previousStatus = task.status
+    const hasCategoryPatch = patch.category_tag !== undefined
+    const nextCategoryTag = hasCategoryPatch
+      ? normalizeCategoryTagInput(patch.category_tag ?? '')
+      : task.category_tag
+    const nextTags = hasCategoryPatch
+      ? buildTagsWithCategory(patch.tags ?? task.tags, nextCategoryTag)
+      : patch.tags
+    const nextCategoryId =
+      patch.category_id !== undefined
+        ? patch.category_id
+        : hasCategoryPatch && !nextCategoryTag
+          ? null
+          : undefined
+
     Object.assign(task, patch)
+    if (hasCategoryPatch) {
+      task.category_tag = nextCategoryTag
+      task.tags = nextTags ?? []
+      if (nextCategoryId === null) {
+        task.category_id = null
+      }
+    }
     if (patch.status === 'done' && !task.completed_at) {
       task.completed_at = new Date().toISOString()
       task.due_label = 'Completed today'
@@ -1538,12 +1698,12 @@ export function useDashboardState() {
           description: patch.description,
           status: patch.status,
           priority: patch.priority,
-          category_id: patch.category_id,
+          category_id: nextCategoryId,
           goal_id: patch.goal_id,
           project_id: patch.project_id,
           due_date: patch.due_date,
           estimated_minutes: patch.estimated_minutes,
-          tags: patch.tags,
+          tags: nextTags,
         })
         .catch((err) => {
           if (axios.isAxiosError(err) && err.response && (err.response.status === 422 || err.response.status >= 500)) {
@@ -1628,6 +1788,92 @@ export function useDashboardState() {
     }
   }
 
+  async function uploadTaskAttachments(taskId: number, files: File[]): Promise<{ ok: boolean; error?: string }> {
+    const task = tasks.value.find((item) => item.id === taskId)
+    if (!task || files.length === 0) return { ok: false, error: 'No files selected' }
+
+    if (!isLiveSanctum() || taskId > 1_000_000_000_000) {
+      const localItems: TaskAttachment[] = files.map((file, idx) => ({
+        id: Date.now() + idx + 1,
+        task_id: taskId,
+        original_name: file.name,
+        mime_type: file.type || null,
+        size_bytes: file.size,
+        source: 'web',
+        download_url: '',
+        local_blob_url: typeof URL !== 'undefined' ? URL.createObjectURL(file) : undefined,
+        created_at: new Date().toISOString(),
+      }))
+      task.attachments = [...localItems, ...(task.attachments ?? [])]
+      notify(files.length === 1 ? `Attached ${files[0]!.name}` : `Attached ${files.length} files`)
+      return { ok: true }
+    }
+
+    try {
+      const formData = new FormData()
+      files.forEach((file) => formData.append('files[]', file))
+      const res = await apiClient.post<{ data?: TaskAttachment[] }>(`/tasks/${taskId}/attachments`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      const created = Array.isArray(res.data?.data) ? res.data.data : []
+      task.attachments = [...created, ...(task.attachments ?? [])]
+      notify(files.length === 1 ? `Attached ${files[0]!.name}` : `Attached ${files.length} files`)
+      return { ok: true }
+    } catch (error) {
+      const msg = extractApiError(error, 'Failed to attach document')
+      notify(msg)
+      return { ok: false, error: msg }
+    }
+  }
+
+  async function downloadTaskAttachment(attachment: TaskAttachment): Promise<void> {
+    if (attachment.local_blob_url) {
+      const link = document.createElement('a')
+      link.href = attachment.local_blob_url
+      link.download = attachment.original_name
+      link.target = '_blank'
+      link.rel = 'noopener'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      return
+    }
+
+    if (!isLiveSanctum()) return
+
+    try {
+      const res = await apiClient.get<Blob>(`/attachments/${attachment.id}`, {
+        responseType: 'blob',
+      })
+      const blobUrl = URL.createObjectURL(res.data)
+      const link = document.createElement('a')
+      link.href = blobUrl
+      link.download = attachment.original_name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000)
+    } catch (error) {
+      notify(extractApiError(error, 'Could not download attachment'))
+    }
+  }
+
+  function deleteTaskAttachment(taskId: number, attachmentId: number): void {
+    const task = tasks.value.find((item) => item.id === taskId)
+    if (!task) return
+
+    const existing = (task.attachments ?? []).find((a) => a.id === attachmentId)
+    if (existing?.local_blob_url && typeof URL !== 'undefined') {
+      URL.revokeObjectURL(existing.local_blob_url)
+    }
+    task.attachments = (task.attachments ?? []).filter((a) => a.id !== attachmentId)
+    notify('Removed attachment')
+
+    if (isLiveSanctum() && attachmentId < 1_000_000_000_000) {
+      void apiClient.delete(`/attachments/${attachmentId}`).catch(() => {})
+    }
+  }
+
   function deleteTask(taskId: number): void {
     const target = tasks.value.find((item) => item.id === taskId)
     if (!target) return
@@ -1676,6 +1922,36 @@ export function useDashboardState() {
     tasks.value = []
     selectedTaskId.value = null
     notify(`Cleared all ${total} tasks`)
+  }
+
+  function clearAllTaskCategories(): void {
+    const affected = tasks.value.filter(
+      (task) =>
+        Boolean(task.category_tag) ||
+        task.category_id !== null ||
+        (task.tags ?? []).some((tag) => tag.trim().startsWith('#')),
+    )
+    if (affected.length === 0) return
+
+    for (const task of affected) {
+      const cleanedTags = buildTagsWithCategory(task.tags, '')
+      task.category_tag = ''
+      task.category_id = null
+      task.tags = cleanedTags
+
+      if (isLiveSanctum()) {
+        void apiClient
+          .patch(`/tasks/${task.id}`, {
+            category_id: null,
+            tags: cleanedTags,
+          })
+          .catch(() => {
+            // Keep local cleared state when offline or task ID is local-only
+          })
+      }
+    }
+
+    notify(`Cleared categories from ${affected.length} ${affected.length === 1 ? 'task' : 'tasks'}`)
   }
 
   function restoreTasks(): void {
@@ -1953,13 +2229,27 @@ export function useDashboardState() {
     due_date?: string | null
     code?: string
     is_today?: boolean
+    files?: File[]
   }): void {
     const trimmed = payload.title.trim()
     if (!trimmed) return
 
     const nextNum = 120 + tasks.value.length
     const targetStatus = payload.status ?? 'todo'
-    const normalizedCategoryTag = (payload.category_tag ?? '#Frontend').trim() || '#Frontend'
+    const normalizedCategoryTag = (payload.category_tag ?? '').trim()
+    const attachedFiles = Array.isArray(payload.files) ? payload.files : []
+    const localPreviewAttachments: TaskAttachment[] = attachedFiles.map((file, idx) => ({
+      id: Date.now() + idx + 10,
+      task_id: 0,
+      original_name: file.name,
+      mime_type: file.type || null,
+      size_bytes: file.size,
+      source: 'web',
+      download_url: '',
+      local_blob_url: typeof URL !== 'undefined' ? URL.createObjectURL(file) : undefined,
+      created_at: new Date().toISOString(),
+    }))
+
     const newTask: Task = {
       id: Date.now(),
       code: payload.code?.trim() || `DEV-${nextNum}`,
@@ -1980,11 +2270,12 @@ export function useDashboardState() {
       assignee_initials: profile.value.initials,
       assignee_name: profile.value.full_name,
       estimated_minutes: 45,
-      tags: ['workspace', normalizedCategoryTag],
+      tags: normalizedCategoryTag ? ['workspace', normalizedCategoryTag] : ['workspace'],
       completed_at: targetStatus === 'done' ? new Date().toISOString() : null,
       completion_badge: targetStatus === 'done' ? 'Finished' : undefined,
       kanban_order: 0,
       subtasks: [],
+      attachments: localPreviewAttachments,
     }
 
     tasks.value.unshift(newTask)
@@ -2020,18 +2311,43 @@ export function useDashboardState() {
           estimated_minutes: newTask.estimated_minutes,
           tags: newTask.tags,
         })
-        .then((res) => {
+        .then(async (res) => {
           if (res.data?.data) {
             const synced = normalizeApiTask(res.data.data)
             const idx = tasks.value.findIndex((t) => t.id === newTask.id)
             if (idx !== -1) {
               clearCompletedCleanupTimer(newTask.id)
-              const updatedTask = { ...synced, category_tag: newTask.category_tag }
+              const updatedTask = {
+                ...synced,
+                category_tag: newTask.category_tag,
+                attachments: synced.attachments?.length ? synced.attachments : localPreviewAttachments,
+              }
               tasks.value[idx] = updatedTask
               syncCompletedCleanupTimerForTask(updatedTask)
             }
             if (selectedTaskId.value === newTask.id) {
               selectedTaskId.value = synced.id
+            }
+            if (attachedFiles.length > 0) {
+              const formData = new FormData()
+              attachedFiles.forEach((file) => formData.append('files[]', file))
+              try {
+                const upRes = await apiClient.post<{ data?: TaskAttachment[] }>(
+                  `/tasks/${synced.id}/attachments`,
+                  formData,
+                  { headers: { 'Content-Type': 'multipart/form-data' } },
+                )
+                const uploaded = Array.isArray(upRes.data?.data) ? upRes.data.data : []
+                const target = tasks.value.find((t) => t.id === synced.id)
+                if (target && uploaded.length > 0) {
+                  localPreviewAttachments.forEach((item) => {
+                    if (item.local_blob_url && typeof URL !== 'undefined') URL.revokeObjectURL(item.local_blob_url)
+                  })
+                  target.attachments = uploaded
+                }
+              } catch {
+                // Keep preview attachments if upload fails transiently
+              }
             }
           }
         })
@@ -2836,6 +3152,13 @@ export function useDashboardState() {
     fetchMonthlyReviewsFromApi,
     saveMonthlyReview,
     deleteMonthlyReview,
+    fetchTelegramStatus,
+    generateTelegramLinkToken,
+    updateTelegramPreferences,
+    sendTelegramTest,
+    sendTelegramDigest,
+    registerTelegramWebhook,
+    disconnectTelegram,
     pruneExpiredCompletedTasks,
     COMPLETED_AUTO_DELETE_MS,
     addCategory,
@@ -2856,9 +3179,13 @@ export function useDashboardState() {
     clearSchedulesByTerm,
     addSubtask,
     deleteSubtask,
+    uploadTaskAttachments,
+    downloadTaskAttachment,
+    deleteTaskAttachment,
     deleteTask,
     clearTasksByStatus,
     clearAllTasks,
+    clearAllTaskCategories,
     restoreTasks,
     canUndoTaskClear,
     addTask,

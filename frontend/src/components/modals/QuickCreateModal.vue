@@ -18,8 +18,10 @@ const { createModalMode, activeCalendarDate, addTask, addProject } = useDashboar
 const taskTitle = ref('')
 const taskCode = ref('')
 const taskPriority = ref<TaskPriority>('high')
-const taskCategory = ref('#Frontend')
+const taskCategory = ref('')
 const taskDate = ref(activeCalendarDate.value)
+const taskFiles = ref<File[]>([])
+const taskFileInput = ref<HTMLInputElement | null>(null)
 
 const projectTitle = ref('')
 const projectSummary = ref('')
@@ -110,8 +112,10 @@ watch(createModalMode, (mode) => {
     taskTitle.value = ''
     taskCode.value = ''
     taskPriority.value = 'high'
-    taskCategory.value = '#Frontend'
+    taskCategory.value = ''
     taskDate.value = activeCalendarDate.value
+    taskFiles.value = []
+    if (taskFileInput.value) taskFileInput.value.value = ''
     openSheet()
   } else if (mode === 'project') {
     projectTitle.value = ''
@@ -235,6 +239,32 @@ function formatDateLabel(iso: string): string {
   return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
+function onTaskFilesSelected(event: Event): void {
+  const input = event.target as HTMLInputElement | null
+  if (!input?.files?.length) return
+  const existingNames = new Set(taskFiles.value.map((f) => `${f.name}:${f.size}`))
+  const next = [...taskFiles.value]
+  Array.from(input.files).forEach((file) => {
+    const sig = `${file.name}:${file.size}`
+    if (!existingNames.has(sig) && next.length < 10) {
+      next.push(file)
+      existingNames.add(sig)
+    }
+  })
+  taskFiles.value = next
+  input.value = ''
+}
+
+function removeTaskFile(idx: number): void {
+  taskFiles.value = taskFiles.value.filter((_, i) => i !== idx)
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 function handleSubmit(): void {
   if (createModalMode.value === 'task') {
     if (!taskTitle.value.trim()) {
@@ -246,11 +276,12 @@ function handleSubmit(): void {
       title: taskTitle.value,
       code: taskCode.value,
       priority: taskPriority.value,
-      category_tag: taskCategory.value.trim() || '#General',
+      category_tag: taskCategory.value.trim(),
       start_date: taskDate.value || WORKSPACE_TODAY_ISO,
       due_date: taskDate.value || WORKSPACE_TODAY_ISO,
       due_label: formatDateLabel(taskDate.value),
       is_today: true,
+      files: taskFiles.value,
     })
   } else if (createModalMode.value === 'project') {
     if (!projectTitle.value.trim()) {
@@ -352,12 +383,18 @@ function handleSubmit(): void {
                   type="text"
                   list="task-category-suggestions"
                   class="field-input"
-                  placeholder="e.g. #Body, #Mindset, #DailyLife, #Coding"
+                  placeholder="Optional (e.g. #Body, #Mindset, #DailyLife)"
                 />
                 <datalist id="task-category-suggestions">
                   <option value="#Body" />
+                  <option value="#Health" />
                   <option value="#Mindset" />
+                  <option value="#Study" />
                   <option value="#DailyLife" />
+                  <option value="#Social" />
+                  <option value="#Home" />
+                  <option value="#Finance" />
+                  <option value="#Coding" />
                   <option value="#Frontend" />
                   <option value="#API" />
                   <option value="#Security" />
@@ -366,12 +403,12 @@ function handleSubmit(): void {
                 </datalist>
                 <div class="cat-chip-row">
                   <button
-                    v-for="tag in ['#Body', '#Mindset', '#DailyLife', '#Frontend']"
+                    v-for="tag in ['#Body', '#Mindset', '#DailyLife', '#Social', '#Health', '#Study', '#Coding']"
                     :key="tag"
                     type="button"
                     class="cat-chip"
                     :class="{ active: taskCategory.trim().toLowerCase() === tag.toLowerCase() }"
-                    @click="taskCategory = tag"
+                    @click="taskCategory = taskCategory.trim().toLowerCase() === tag.toLowerCase() ? '' : tag"
                   >
                     {{ tag }}
                   </button>
@@ -382,6 +419,41 @@ function handleSubmit(): void {
                 <span class="field-label">Due Date</span>
                 <input v-model="taskDate" type="date" class="field-input" />
               </label>
+            </div>
+
+            <div class="field">
+              <span class="field-label">Documents / Files (optional)</span>
+              <input
+                ref="taskFileInput"
+                type="file"
+                multiple
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.json,.rtf,.odt,.ods,.zip,.rar,.7z,.png,.jpg,.jpeg,.webp,.gif"
+                class="hidden-file-input"
+                @change="onTaskFilesSelected"
+              />
+              <button
+                type="button"
+                class="attach-picker-btn"
+                @click="taskFileInput?.click()"
+              >
+                <AppIcon name="paperclip" :size="14" />
+                <span>Attach PDF, document, or image</span>
+              </button>
+              <div v-if="taskFiles.length > 0" class="selected-files-list">
+                <div v-for="(file, idx) in taskFiles" :key="`${file.name}-${idx}`" class="selected-file-chip">
+                  <AppIcon name="file-text" :size="12" />
+                  <span class="selected-file-name">{{ file.name }}</span>
+                  <span class="selected-file-size">{{ formatFileSize(file.size) }}</span>
+                  <button
+                    type="button"
+                    class="selected-file-remove"
+                    title="Remove file"
+                    @click="removeTaskFile(idx)"
+                  >
+                    <AppIcon name="close" :size="11" />
+                  </button>
+                </div>
+              </div>
             </div>
           </template>
 
@@ -614,5 +686,79 @@ function handleSubmit(): void {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.hidden-file-input {
+  display: none;
+}
+
+.attach-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px dashed var(--border-color);
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.attach-picker-btn:hover {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+  background: var(--bg-surface);
+}
+
+.selected-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.selected-file-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  font-size: 12px;
+}
+
+.selected-file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.selected-file-size {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.selected-file-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px;
+}
+
+.selected-file-remove:hover {
+  color: var(--danger-text);
 }
 </style>

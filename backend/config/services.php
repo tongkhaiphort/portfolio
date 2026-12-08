@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    'telegram' => [
+        'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+        'bot_username' => env('TELEGRAM_BOT_USERNAME'),
+        'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+        'default_chat_id' => env('TELEGRAM_CHAT_ID'),
+        'api_base' => env('TELEGRAM_API_BASE', 'https://api.telegram.org'),
+        'timezone' => env('TELEGRAM_TIMEZONE', env('APP_TIMEZONE', 'UTC')),
+    ],
+
 ];

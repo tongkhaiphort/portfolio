@@ -33,6 +33,8 @@ export type IconName =
   | 'eye'
   | 'arrow-up-right'
   | 'subtask'
+  | 'paperclip'
+  | 'file-text'
   | 'check'
   | 'close'
   | 'chevron-right'
@@ -319,6 +321,15 @@ withDefaults(
     <template v-else-if="name === 'x'">
       <path d="M4 4l16 16" />
       <path d="M20 4 4 20" />
+    </template>
+    <template v-else-if="name === 'paperclip'">
+      <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+    </template>
+    <template v-else-if="name === 'file-text'">
+      <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+      <polyline points="14 2 14 8 20 8" />
+      <line x1="16" y1="13" x2="8" y2="13" />
+      <line x1="16" y1="17" x2="8" y2="17" />
     </template>
   </svg>
 </template>

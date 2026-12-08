@@ -4,10 +4,12 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\MonthlyReviewController;
 use App\Http\Controllers\Api\PortfolioWorkspaceController;
 use App\Http\Controllers\Api\ScheduleController;
+use App\Http\Controllers\Api\TelegramBotController;
 use App\Http\Controllers\Api\Todo\CategoryController;
 use App\Http\Controllers\Api\Todo\GoalController;
 use App\Http\Controllers\Api\Todo\NoteController;
 use App\Http\Controllers\Api\Todo\SubtaskController;
+use App\Http\Controllers\Api\Todo\TaskAttachmentController;
 use App\Http\Controllers\Api\Todo\TaskController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -36,6 +38,8 @@ Route::get('/test', function () {
             'schedules' => '/api/schedules',
             'schedules_defaults' => 'POST /api/schedules/defaults',
             'monthly_reviews' => '/api/monthly-reviews',
+            'telegram_webhook' => 'POST /api/telegram/webhook',
+            'telegram_status' => 'GET /api/telegram/status (auth:sanctum)',
         ],
     ]);
 });
@@ -51,6 +55,7 @@ Route::get('/login', function () {
 
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/contacts', [PortfolioWorkspaceController::class, 'storeContact']);
+Route::post('/telegram/webhook', [TelegramBotController::class, 'webhook']);
 
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/user', function (Request $request) {
@@ -69,6 +74,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::apiResource('/tasks', TaskController::class);
     Route::patch('/tasks/{task}/toggle', [TaskController::class, 'toggleComplete'])->name('tasks.toggle');
     Route::apiResource('/tasks.subtasks', SubtaskController::class)->only(['index', 'store']);
+    Route::get('/tasks/{task}/attachments', [TaskAttachmentController::class, 'index']);
+    Route::post('/tasks/{task}/attachments', [TaskAttachmentController::class, 'store']);
+    Route::get('/attachments/{attachment}', [TaskAttachmentController::class, 'download']);
+    Route::delete('/attachments/{attachment}', [TaskAttachmentController::class, 'destroy']);
     Route::apiResource('/subtasks', SubtaskController::class);
     Route::patch('/subtasks/{subtask}/toggle', [SubtaskController::class, 'toggle'])->name('subtasks.toggle');
     Route::apiResource('/notes', NoteController::class);
@@ -77,4 +86,12 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/monthly-reviews', [MonthlyReviewController::class, 'index']);
     Route::put('/monthly-reviews/{month}', [MonthlyReviewController::class, 'upsert']);
     Route::delete('/monthly-reviews/{month}', [MonthlyReviewController::class, 'destroy']);
+
+    Route::get('/telegram/status', [TelegramBotController::class, 'status']);
+    Route::post('/telegram/link-token', [TelegramBotController::class, 'generateLinkToken']);
+    Route::put('/telegram/preferences', [TelegramBotController::class, 'updatePreferences']);
+    Route::post('/telegram/test', [TelegramBotController::class, 'sendTest']);
+    Route::post('/telegram/digest', [TelegramBotController::class, 'sendDigest']);
+    Route::post('/telegram/webhook/register', [TelegramBotController::class, 'registerWebhook']);
+    Route::delete('/telegram/connection', [TelegramBotController::class, 'destroy']);
 });

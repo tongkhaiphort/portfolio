@@ -88,6 +88,12 @@ const categoryOptions = computed(() => {
   return Array.from(set)
 })
 
+watch(categoryOptions, (options) => {
+  if (categoryFilter.value !== 'all' && !options.includes(categoryFilter.value)) {
+    categoryFilter.value = 'all'
+  }
+})
+
 const openTasksCount = computed(
   () => tasks.value.filter((t) => t.status !== 'done' && t.status !== 'cancelled').length,
 )
@@ -575,7 +581,7 @@ onUnmounted(() => {
       </div>
 
       <div class="toolbar-dropdowns">
-        <select v-model="categoryFilter" class="mini-select" aria-label="Filter by category">
+        <select v-if="categoryOptions.length > 0" v-model="categoryFilter" class="mini-select" aria-label="Filter by category">
           <option value="all"># Categories</option>
           <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
         </select>
@@ -852,7 +858,7 @@ onUnmounted(() => {
             >
               <span class="ticket-code">{{ task.code }}</span>
               <span class="day-task-title">{{ task.title }}</span>
-              <span class="pill-badge">{{ task.category_tag }}</span>
+              <span v-if="task.category_tag" class="pill-badge">{{ task.category_tag }}</span>
               <span class="pill-badge">{{ task.priority }}</span>
               <button
                 type="button"

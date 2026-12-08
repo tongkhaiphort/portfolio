@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Todo;
 use App\Http\Controllers\Api\Todo\Concerns\InteractsWithTodoResources;
 use App\Http\Controllers\Controller;
 use App\Models\Task;
+use App\Services\TaskService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -17,7 +18,9 @@ class TaskController extends Controller
      *
      * @var list<string>
      */
-    private const DONE_STATUSES = ['done', 'completed'];
+    private const DONE_STATUSES = TaskService::DONE_STATUSES;
+
+    public function __construct(private readonly TaskService $tasks) {}
 
     /**
      * Display a listing of the authenticated user's tasks.
@@ -31,8 +34,9 @@ class TaskController extends Controller
                 'goal',
                 'project',
                 'subtasks' => fn ($subtasks) => $subtasks->ordered()->latest('id'),
+                'attachments' => fn ($attachments) => $attachments->latest('id'),
             ])
-            ->withCount(['subtasks', 'notes'])
+            ->withCount(['subtasks', 'notes', 'attachments'])
             ->ordered()
             ->latest('id');
 
@@ -68,10 +72,13 @@ class TaskController extends Controller
     {
         $userId = (int) $request->user()->id;
         $validated = $this->validatePayload($request, false, $userId);
-        $validated['user_id'] = $userId;
-        $validated = $this->syncCompletedAt($validated);
+        $task = $this->tasks->createTask($userId, $validated);
 
-        $task = Task::create($validated)->refresh();
+        foreach ((array) $request->file('attachments', []) as $file) {
+            if ($file) {
+                $this->tasks->storeAttachmentFromUploadedFile($task, $file, $userId);
+            }
+        }
 
         return response()->json([
             'message' => 'Task created successfully',
@@ -91,7 +98,8 @@ class TaskController extends Controller
             'project',
             'subtasks' => fn ($subtasks) => $subtasks->ordered()->latest('id'),
             'notes' => fn ($notes) => $notes->orderByDesc('is_pinned')->latest('id'),
-        ])->loadCount(['subtasks', 'notes']);
+            'attachments' => fn ($attachments) => $attachments->latest('id'),
+        ])->loadCount(['subtasks', 'notes', 'attachments']);
 
         return response()->json($task, 200);
     }
@@ -103,13 +111,11 @@ class TaskController extends Controller
     {
         $task = $this->findOwned(Task::class, $request, $id);
         $validated = $this->validatePayload($request, true, (int) $request->user()->id);
-        $validated = $this->syncCompletedAt($validated, $task);
-
-        $task->update($validated);
+        $updated = $this->tasks->updateTask($task, $validated);
 
         return response()->json([
             'message' => 'Task updated successfully',
-            'data' => $this->loadRelations($task->refresh()),
+            'data' => $this->loadRelations($updated),
         ], 200);
     }
 
@@ -119,16 +125,11 @@ class TaskController extends Controller
     public function toggleComplete(Request $request, string $id): JsonResponse
     {
         $task = $this->findOwned(Task::class, $request, $id);
-        $isCurrentlyDone = in_array($task->status, self::DONE_STATUSES, true);
-
-        $task->update([
-            'status' => $isCurrentlyDone ? 'todo' : 'done',
-            'completed_at' => $isCurrentlyDone ? null : now(),
-        ]);
+        $updated = $this->tasks->toggleComplete($task);
 
         return response()->json([
             'message' => 'Task status toggled successfully',
-            'data' => $this->loadRelations($task->refresh()),
+            'data' => $this->loadRelations($updated),
         ], 200);
     }
 
@@ -138,7 +139,7 @@ class TaskController extends Controller
     public function destroy(Request $request, string $id): JsonResponse
     {
         $task = $this->findOwned(Task::class, $request, $id);
-        $task->delete();
+        $this->tasks->deleteTask($task);
 
         return response()->json([
             'message' => 'Task deleted successfully',
@@ -155,7 +156,8 @@ class TaskController extends Controller
             'goal',
             'project',
             'subtasks' => fn ($subtasks) => $subtasks->ordered()->latest('id'),
-        ])->loadCount(['subtasks', 'notes']);
+            'attachments' => fn ($attachments) => $attachments->latest('id'),
+        ])->loadCount(['subtasks', 'notes', 'attachments']);
     }
 
     /**
@@ -181,11 +183,15 @@ class TaskController extends Controller
             'actual_minutes' => ['nullable', 'integer', 'min:0'],
             'tags' => ['nullable', 'array'],
             'tags.*' => ['string', 'max:60'],
+            'attachments' => ['nullable', 'array', 'max:10'],
+            'attachments.*' => ['file', 'max:10240', 'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,txt,md,csv,json,rtf,odt,ods,zip,rar,7z,png,jpg,jpeg,webp,gif'],
             'is_recurring' => ['nullable', 'boolean'],
             'recurrence_rule' => ['nullable', 'string', 'max:100'],
             'completed_at' => ['nullable', 'date'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
         ]);
+
+        unset($validated['attachments']);
 
         return $this->stripNullDefaults($validated, [
             'status',
@@ -193,26 +199,5 @@ class TaskController extends Controller
             'is_recurring',
             'sort_order',
         ]);
-    }
-
-    /**
-     * Synchronize completed_at when status transitions into or out of a done state.
-     *
-     * @param  array<string, mixed>  $validated
-     * @return array<string, mixed>
-     */
-    private function syncCompletedAt(array $validated, ?Task $existing = null): array
-    {
-        if (! array_key_exists('status', $validated)) {
-            return $validated;
-        }
-
-        if (in_array($validated['status'], self::DONE_STATUSES, true)) {
-            $validated['completed_at'] ??= $existing?->completed_at ?? now();
-        } elseif (! array_key_exists('completed_at', $validated)) {
-            $validated['completed_at'] = null;
-        }
-
-        return $validated;
     }
 }

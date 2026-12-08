@@ -24,6 +24,7 @@ const {
   deleteTask,
   clearTasksByStatus,
   clearAllTasks,
+  clearAllTaskCategories,
   restoreTasks,
 } = useDashboardState()
 
@@ -58,6 +59,15 @@ const categoryOptions = computed(() => {
     if (t.category_tag) set.add(t.category_tag)
   })
   return Array.from(set)
+})
+
+watch(categoryOptions, (options) => {
+  if (categoryFilter.value !== 'all' && !options.includes(categoryFilter.value)) {
+    categoryFilter.value = 'all'
+  }
+  if (todoGroupBy.value === 'category' && options.length === 0) {
+    todoGroupBy.value = 'status'
+  }
 })
 
 const allTaskDates = computed(() => {
@@ -239,7 +249,7 @@ function submitInlineTask(col: KanbanColumn): void {
   addTask({
     title: inlineTaskTitle.value,
     status: todoGroupBy.value === 'status' ? col.statusValue : 'todo',
-    category_tag: todoGroupBy.value === 'category' ? col.key : '#Frontend',
+    category_tag: todoGroupBy.value === 'category' ? col.key : '',
     priority: col.key === 'urgent' ? 'urgent' : 'high',
     start_date: targetDate,
     due_date: targetDate,
@@ -359,7 +369,7 @@ onUnmounted(() => {
           <select v-model="todoGroupBy" class="ghost-select" aria-label="Group tasks by">
             <option value="status">Group by Status</option>
             <option value="priority">Group by Priority</option>
-            <option value="category">Group by Category</option>
+            <option v-if="categoryOptions.length > 0" value="category">Group by Category</option>
           </select>
         </div>
 
@@ -461,10 +471,20 @@ onUnmounted(() => {
       </div>
 
       <div class="toolbar-dropdowns">
-        <select v-model="categoryFilter" class="mini-select" aria-label="Filter by category">
+        <select v-if="categoryOptions.length > 0" v-model="categoryFilter" class="mini-select" aria-label="Filter by category">
           <option value="all"># Categories</option>
           <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
         </select>
+
+        <button
+          v-if="categoryOptions.length > 0"
+          type="button"
+          class="mini-clear-cat-btn"
+          title="Clear category tags from all tasks"
+          @click="clearAllTaskCategories"
+        >
+          Clear category
+        </button>
 
         <DateFilterPicker
           v-model:preset="duePreset"
@@ -541,7 +561,7 @@ onUnmounted(() => {
               <!-- Card Top Meta -->
               <div class="card-top">
                 <div class="card-tags">
-                  <span class="cat-pill">{{ task.category_tag }}</span>
+                  <span v-if="task.category_tag" class="cat-pill">{{ task.category_tag }}</span>
                   <span class="code-text mono">{{ task.code }}</span>
                 </div>
 
@@ -664,6 +684,15 @@ onUnmounted(() => {
                     <AppIcon name="subtask" :size="11" />
                     {{ completedSubtasksCount(task) }}/{{ task.subtasks.length }} subtasks
                   </span>
+
+                  <span
+                    v-if="(task.attachments?.length ?? 0) > 0"
+                    class="subtask-count"
+                    :title="`${task.attachments?.length} attached file(s)`"
+                  >
+                    <AppIcon name="paperclip" :size="11" />
+                    {{ task.attachments?.length }}
+                  </span>
                 </div>
 
                 <div class="avatar-stack">
@@ -781,9 +810,17 @@ onUnmounted(() => {
           </button>
 
           <span class="ticket-code">{{ task.code }}</span>
-          <span class="cat-pill">{{ task.category_tag }}</span>
+          <span v-if="task.category_tag" class="cat-pill">{{ task.category_tag }}</span>
           <span class="list-title" :class="{ strike: task.status === 'done' }">
             {{ task.title }}
+          </span>
+          <span
+            v-if="(task.attachments?.length ?? 0) > 0"
+            class="subtask-count"
+            :title="`${task.attachments?.length} attached file(s)`"
+          >
+            <AppIcon name="paperclip" :size="11" />
+            {{ task.attachments?.length }}
           </span>
 
           <span class="prio-badge" :class="`prio-${task.priority}`">
@@ -1079,6 +1116,23 @@ onUnmounted(() => {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.65),
     0 2px 0 var(--btn-lip);
+}
+
+.mini-clear-cat-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--danger-border);
+  background: var(--bg-surface);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--danger-text);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.mini-clear-cat-btn:hover {
+  background: var(--danger-bg);
 }
 
 .workspace-split {

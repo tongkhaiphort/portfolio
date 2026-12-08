@@ -212,21 +212,37 @@ const BODY_KEYWORDS = [
   '#health',
   '#fitness',
   '#workout',
+  '#sport',
+  '#sleep',
   '#gym',
   'workout',
   'exercise',
   'gym',
   'cardio',
   'run',
+  'running',
   'jog',
   'walk',
+  'swim',
+  'bike',
+  'cycling',
+  'football',
+  'badminton',
+  'sport',
   'stretch',
   'yoga',
   'sleep',
+  'nap',
   'water',
   'hydrat',
   'pushup',
   'squat',
+  'plank',
+  'vitamin',
+  'doctor',
+  'dentist',
+  'diet',
+  'protein',
   'health',
   'steps',
 ]
@@ -237,21 +253,29 @@ const MINDSET_KEYWORDS = [
   '#journal',
   '#meditat',
   '#read',
+  '#study',
   '#calm',
   'mindset',
+  'mental',
   'journal',
+  'diary',
   'meditat',
   'breath',
   'gratitude',
   'read ',
   'reading',
   'book',
+  'study',
+  'learn',
+  'course',
   'reflect',
   'mindful',
   'therapy',
   'detox',
+  'unplug',
   'recharge',
   'calm',
+  'relax',
 ]
 
 const DAILY_LIFE_KEYWORDS = [
@@ -259,31 +283,97 @@ const DAILY_LIFE_KEYWORDS = [
   '#daily',
   '#life',
   '#home',
+  '#social',
+  '#friends',
   '#chore',
   '#errand',
+  '#errands',
   '#family',
+  '#finance',
   'clean',
   'tidy',
+  'wash',
   'laundry',
   'cook',
   'meal',
+  'food',
   'grocer',
   'errand',
+  'shop',
   'shopping',
+  'buy',
+  'market',
+  'mall',
   'dish',
   'trash',
   'family',
+  'mom',
+  'dad',
+  'parents',
   'friend',
+  'friends',
+  'hangout',
+  'hang out',
+  'go out',
+  'outing',
+  'party',
+  'coffee',
+  'movie',
+  'cinema',
+  'date',
+  'visit',
+  'call ',
   'dinner',
   'lunch',
   'breakfast',
   'bill',
   'budget',
   'bank',
+  'pay ',
+  'rent',
   'room',
+  'house',
   'haircut',
-  'dentist',
-  'doctor',
+  'trip',
+  'travel',
+  'chore',
+  'organize',
+]
+
+const PROGRAMMING_KEYWORDS = [
+  'code',
+  'coding',
+  'program',
+  'api',
+  'backend',
+  'frontend',
+  'laravel',
+  'vue',
+  'react',
+  'typescript',
+  'javascript',
+  'php',
+  'python',
+  'java',
+  'sql',
+  'postgres',
+  'mysql',
+  'docker',
+  'deploy',
+  'render',
+  'vercel',
+  'git',
+  'bug',
+  'debug',
+  'endpoint',
+  'database',
+  'migration',
+  'schema',
+  'phpunit',
+  'vite',
+  'shader',
+  'webhook',
+  'server',
 ]
 
 const PROGRAMMING_TAGS = [
@@ -327,16 +417,16 @@ export function classifyTaskPillar(task: Pick<Task, 'category_tag' | 'tags' | 't
   const normalizedTags = [rawTag, ...(task.tags ?? []).map((t) => t.trim().toLowerCase())]
 
   // 1. Explicit hashtag overrides come first
-  if (normalizedTags.some((t) => t === '#body' || t === '#health' || t === '#fitness' || t === '#workout')) {
+  if (normalizedTags.some((t) => ['#body', '#health', '#fitness', '#workout', '#sport', '#sleep'].includes(t))) {
     return 'body'
   }
-  if (normalizedTags.some((t) => t === '#mindset' || t === '#mental' || t === '#meditation' || t === '#journal')) {
+  if (normalizedTags.some((t) => ['#mindset', '#mental', '#meditation', '#journal', '#reading', '#study'].includes(t))) {
     return 'mindset'
   }
-  if (normalizedTags.some((t) => t === '#dailylife' || t === '#daily' || t === '#life' || t === '#home')) {
+  if (normalizedTags.some((t) => ['#dailylife', '#daily', '#life', '#home', '#social', '#friends', '#family', '#errands', '#finance'].includes(t))) {
     return 'daily_life'
   }
-  if (normalizedTags.some((t) => t === '#coding' || t === '#programming' || t === '#dev')) {
+  if (normalizedTags.some((t) => ['#coding', '#programming', '#dev', '#api', '#backend', '#security', '#designops', '#assets'].includes(t))) {
     return 'programming'
   }
 
@@ -345,10 +435,10 @@ export function classifyTaskPillar(task: Pick<Task, 'category_tag' | 'tags' | 't
   if (BODY_KEYWORDS.some((kw) => haystack.includes(kw))) return 'body'
   if (MINDSET_KEYWORDS.some((kw) => haystack.includes(kw))) return 'mindset'
   if (DAILY_LIFE_KEYWORDS.some((kw) => haystack.includes(kw))) return 'daily_life'
+  if (PROGRAMMING_KEYWORDS.some((kw) => haystack.includes(kw))) return 'programming'
 
   if (PROGRAMMING_TAGS.includes(rawTag)) return 'programming'
-  if (rawTag === '#general') return 'daily_life'
-  return 'programming'
+  return 'daily_life'
 }
 
 export interface MonthlyTodoEntry {

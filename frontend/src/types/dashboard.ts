@@ -66,6 +66,18 @@ export interface Subtask {
   sort_order: number
 }
 
+export interface TaskAttachment {
+  id: number
+  task_id: number
+  original_name: string
+  mime_type: string | null
+  size_bytes: number | null
+  source: string
+  download_url: string
+  local_blob_url?: string
+  created_at?: string | null
+}
+
 export interface Task {
   id: number
   code: string
@@ -93,6 +105,7 @@ export interface Task {
   visual_widget?: 'oauth-diagram' | 'webp-preview'
   kanban_order?: number
   subtasks: Subtask[]
+  attachments?: TaskAttachment[]
 }
 
 export interface Goal {
@@ -335,4 +348,27 @@ export interface MonthlyReviewRecord {
   reflection: string | null
   recorded_summary: MonthlyRecordedSummary | null
   recorded_at: string | null
+}
+
+export interface TelegramConnectionInfo {
+  linked: boolean
+  chat_id: string | null
+  telegram_username: string | null
+  first_name: string | null
+  is_active: boolean
+  notify_new_contact: boolean
+  notify_deadlines: boolean
+  notify_daily_summary: boolean
+  last_interaction_at: string | null
+  last_notified_at: string | null
+  link_token: string | null
+  link_command: string | null
+  deep_link: string | null
+}
+
+export interface TelegramBotStatus {
+  bot_configured: boolean
+  bot_username: string | null
+  webhook_endpoint: string
+  connection: TelegramConnectionInfo
 }

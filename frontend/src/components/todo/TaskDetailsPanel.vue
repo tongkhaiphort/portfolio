@@ -9,7 +9,7 @@ import {
   rubberband,
   type VelocitySample,
 } from '@/composables/useAppleMotion'
-import type { Subtask, TaskPriority, TaskStatus } from '@/types/dashboard'
+import type { Subtask, TaskAttachment, TaskPriority, TaskStatus } from '@/types/dashboard'
 import { triggerPoEvent } from '@/composables/usePoPet'
 import AppIcon from '@/components/icons/AppIcon.vue'
 
@@ -29,11 +29,15 @@ const {
   toggleSubtask,
   addSubtask,
   deleteSubtask,
+  uploadTaskAttachments,
+  downloadTaskAttachment,
+  deleteTaskAttachment,
 } = useDashboardState()
 
 const draftTitle = ref('')
 const draftStatus = ref<TaskStatus>('todo')
 const draftPriority = ref<TaskPriority>('high')
+const draftCategory = ref('')
 const draftStartDate = ref('')
 const draftDueDate = ref('')
 const draftDescription = ref('')
@@ -43,6 +47,8 @@ const titleError = ref('')
 
 const addingSubtask = ref(false)
 const newSubtaskTitle = ref('')
+const attachFileInput = ref<HTMLInputElement | null>(null)
+const uploadingAttachment = ref(false)
 
 // Interruptible Apple springs for symmetric right-side entry/exit & 1:1 horizontal swipe dismiss
 const offsetX = ref(0)
@@ -223,6 +229,7 @@ function syncDraftFromTask(): void {
   draftTitle.value = t.title
   draftStatus.value = t.status
   draftPriority.value = t.priority
+  draftCategory.value = t.category_tag ?? ''
   draftStartDate.value = t.start_date ?? ''
   draftDueDate.value = t.due_date ?? ''
   draftDescription.value = t.description ?? ''
@@ -231,6 +238,14 @@ function syncDraftFromTask(): void {
   titleError.value = ''
   addingSubtask.value = false
   newSubtaskTitle.value = ''
+}
+
+function clearCategoryTag(): void {
+  draftCategory.value = ''
+  const t = selectedTask.value
+  if (t && (t.category_tag || t.category_id !== null)) {
+    updateTask(t.id, { category_tag: '', category_id: null })
+  }
 }
 
 watch(selectedTask, syncDraftFromTask, { immediate: true })
@@ -262,6 +277,7 @@ function handleSave(): void {
     title: draftTitle.value.trim(),
     status: draftStatus.value,
     priority: draftPriority.value,
+    category_tag: draftCategory.value.trim(),
     start_date: draftStartDate.value || null,
     due_date: draftDueDate.value || null,
     due_label: draftStatus.value === 'done' ? 'Completed today' : formatDueLabel(draftDueDate.value),
@@ -308,6 +324,37 @@ function handleClearCurrentTask(): void {
   const t = selectedTask.value
   if (!t) return
   deleteTask(t.id)
+}
+
+async function handleInspectorFilesSelected(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement | null
+  const t = selectedTask.value
+  if (!t || !input?.files?.length) return
+  const files = Array.from(input.files)
+  input.value = ''
+  uploadingAttachment.value = true
+  try {
+    await uploadTaskAttachments(t.id, files)
+  } finally {
+    uploadingAttachment.value = false
+  }
+}
+
+function formatBytes(bytes: number | null): string {
+  if (!bytes || bytes <= 0) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function handleDownloadAttachment(att: TaskAttachment): void {
+  void downloadTaskAttachment(att)
+}
+
+function handleDeleteAttachment(attId: number): void {
+  const t = selectedTask.value
+  if (!t) return
+  deleteTaskAttachment(t.id, attId)
 }
 </script>
 
@@ -406,6 +453,36 @@ function handleClearCurrentTask(): void {
         <button type="button" class="qdate-pill clear" @click="setQuickDueDate(null)">Clear</button>
       </div>
 
+      <div class="field">
+        <span class="field-label">CATEGORY (OPTIONAL)</span>
+        <div class="category-input-row">
+          <input
+            v-model="draftCategory"
+            type="text"
+            list="task-details-category-list"
+            class="field-input"
+            placeholder="None (e.g. #Coding, #Body)"
+          />
+          <button
+            v-if="draftCategory.trim() || selectedTask.category_tag"
+            type="button"
+            class="qdate-pill clear cat-clear-btn"
+            @click="clearCategoryTag"
+          >
+            Clear
+          </button>
+        </div>
+        <datalist id="task-details-category-list">
+          <option value="#Body" />
+          <option value="#Mindset" />
+          <option value="#DailyLife" />
+          <option value="#Coding" />
+          <option value="#API" />
+          <option value="#Study" />
+          <option value="#Health" />
+        </datalist>
+      </div>
+
       <div class="assignee-bar">
         <div class="assignee-info">
           <span class="assignee-avatar">{{ draftAssigneeInitials }}</span>
@@ -469,6 +546,58 @@ function handleClearCurrentTask(): void {
           </div>
           <div v-if="selectedTask.subtasks.length === 0 && !addingSubtask" class="empty-subs">
             No subtasks yet.
+          </div>
+        </div>
+      </div>
+
+      <div class="subtasks-section">
+        <div class="subtasks-head">
+          <span class="field-label">DOCUMENTS ({{ selectedTask.attachments?.length ?? 0 }})</span>
+          <input
+            ref="attachFileInput"
+            type="file"
+            multiple
+            accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.json,.rtf,.odt,.ods,.zip,.rar,.7z,.png,.jpg,.jpeg,.webp,.gif"
+            class="hidden-attach-input"
+            @change="handleInspectorFilesSelected"
+          />
+          <button
+            type="button"
+            class="add-sub-btn"
+            :disabled="uploadingAttachment"
+            @click="attachFileInput?.click()"
+          >
+            {{ uploadingAttachment ? 'Uploading...' : '+ Attach File' }}
+          </button>
+        </div>
+
+        <div class="subtasks-list">
+          <div
+            v-for="att in selectedTask.attachments ?? []"
+            :key="att.id"
+            class="subtask-row"
+          >
+            <AppIcon name="file-text" :size="13" class="muted-icon" />
+            <button
+              type="button"
+              class="attachment-link"
+              :title="`Download ${att.original_name}`"
+              @click="handleDownloadAttachment(att)"
+            >
+              {{ att.original_name }}
+            </button>
+            <span v-if="att.size_bytes" class="attachment-size">{{ formatBytes(att.size_bytes) }}</span>
+            <button
+              type="button"
+              class="sub-del"
+              title="Remove attachment"
+              @click="handleDeleteAttachment(att.id)"
+            >
+              <AppIcon name="trash" :size="12" />
+            </button>
+          </div>
+          <div v-if="(selectedTask.attachments?.length ?? 0) === 0" class="empty-subs">
+            No documents attached.
           </div>
         </div>
       </div>
@@ -802,6 +931,36 @@ function handleClearCurrentTask(): void {
   padding: 6px 0;
 }
 
+.hidden-attach-input {
+  display: none;
+}
+
+.attachment-link {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.attachment-link:hover {
+  text-decoration: underline;
+}
+
+.attachment-size {
+  font-size: 10.5px;
+  color: var(--text-subtle);
+  flex-shrink: 0;
+}
+
 .inspector-footer {
   padding: 12px 16px;
   background: var(--surface-glass);
@@ -910,6 +1069,18 @@ function handleClearCurrentTask(): void {
 .qdate-pill.clear:hover {
   color: var(--danger-text);
   border-color: var(--danger-border);
+}
+
+.category-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cat-clear-btn {
+  height: 32px;
+  padding: 0 10px;
+  flex-shrink: 0;
 }
 
 @media (max-width: 1180px) {

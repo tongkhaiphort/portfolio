@@ -144,4 +144,20 @@ class User extends Authenticatable
     {
         return $this->hasMany(Schedule::class);
     }
+
+    /**
+     * Get the monthly todo reviews owned by the user.
+     */
+    public function monthlyReviews(): HasMany
+    {
+        return $this->hasMany(MonthlyReview::class);
+    }
+
+    /**
+     * Get the user's Telegram Bot integration link.
+     */
+    public function telegramConnection(): HasOne
+    {
+        return $this->hasOne(TelegramConnection::class);
+    }
 }

@@ -96,4 +96,12 @@ class Task extends Model
     {
         return $this->hasMany(Note::class);
     }
+
+    /**
+     * Get the documents/files attached to this task.
+     */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(TaskAttachment::class)->latest('id');
+    }
 }

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useDashboardState } from '@/composables/useDashboardState'
-import type { ContactMessage, Project, Skill } from '@/types/dashboard'
+import type { ContactMessage, Project, Skill, TelegramBotStatus } from '@/types/dashboard'
 import AppIcon from '@/components/icons/AppIcon.vue'
+import SocialBrandIcon from '@/components/icons/SocialBrandIcon.vue'
 import ProfileView from '@/components/views/ProfileView.vue'
 import SkillDetailView from '@/components/views/SkillDetailView.vue'
 import CrudEntityModal, {
@@ -34,6 +35,14 @@ const {
   markContactRead,
   toggleSetting,
   updateAccountCredentials,
+  fetchTelegramStatus,
+  generateTelegramLinkToken,
+  updateTelegramPreferences,
+  sendTelegramTest,
+  sendTelegramDigest,
+  registerTelegramWebhook,
+  disconnectTelegram,
+  notify,
 } = useDashboardState()
 
 const credEmail = ref(authEmail.value)
@@ -43,6 +52,170 @@ const credConfirmPassword = ref('')
 const credSaving = ref(false)
 const credError = ref('')
 const credSuccess = ref('')
+
+const tgStatus = ref<TelegramBotStatus | null>(null)
+const tgLoading = ref(false)
+const tgBusy = ref(false)
+const tgChatIdInput = ref('')
+const tgMsg = ref('')
+const tgErr = ref('')
+
+async function loadTelegramPanel(): Promise<void> {
+  if (authMode.value !== 'sanctum') return
+  tgLoading.value = true
+  tgErr.value = ''
+  try {
+    const res = await fetchTelegramStatus()
+    if (res.ok && res.status) {
+      tgStatus.value = res.status
+      tgChatIdInput.value = res.status.connection.chat_id ?? ''
+    } else if (res.error) {
+      tgErr.value = res.error
+    }
+  } finally {
+    tgLoading.value = false
+  }
+}
+
+watch(
+  [activeNav, authMode],
+  ([nav, mode]) => {
+    if (nav === 'settings' && mode === 'sanctum') {
+      void loadTelegramPanel()
+    }
+  },
+  { immediate: true },
+)
+
+async function handleGenerateLink(): Promise<void> {
+  if (tgBusy.value) return
+  tgBusy.value = true
+  tgErr.value = ''
+  tgMsg.value = ''
+  try {
+    const res = await generateTelegramLinkToken()
+    if (!res.ok) {
+      tgErr.value = res.error || 'Could not generate link code.'
+      return
+    }
+    await loadTelegramPanel()
+    tgMsg.value = `Send "${res.link_command}" to your Telegram bot within 30 minutes.`
+  } finally {
+    tgBusy.value = false
+  }
+}
+
+async function copyLinkCommand(cmd: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard) {
+    await navigator.clipboard.writeText(cmd).catch(() => {})
+    notify(`Copied ${cmd}`)
+  }
+}
+
+async function handleToggleTgPref(
+  key: 'notify_new_contact' | 'notify_deadlines' | 'notify_daily_summary',
+): Promise<void> {
+  if (!tgStatus.value || tgBusy.value) return
+  tgBusy.value = true
+  tgErr.value = ''
+  try {
+    const nextVal = !tgStatus.value.connection[key]
+    const res = await updateTelegramPreferences({ [key]: nextVal })
+    if (res.ok) {
+      tgStatus.value.connection[key] = nextVal
+    } else {
+      tgErr.value = res.error || 'Failed to update preference.'
+    }
+  } finally {
+    tgBusy.value = false
+  }
+}
+
+async function handleSaveManualChatId(): Promise<void> {
+  if (tgBusy.value) return
+  const cleanId = tgChatIdInput.value.trim()
+  if (cleanId && !/^-?\d{5,20}$/.test(cleanId)) {
+    tgErr.value = 'Chat ID must be numeric digits (e.g. 123456789). Paste /link ... inside your Telegram chat, not here!'
+    return
+  }
+  tgBusy.value = true
+  tgErr.value = ''
+  tgMsg.value = ''
+  try {
+    const res = await updateTelegramPreferences({
+      chat_id: cleanId || null,
+      is_active: true,
+    })
+    if (!res.ok) {
+      tgErr.value = res.error || 'Could not save Chat ID.'
+      return
+    }
+    await loadTelegramPanel()
+    tgMsg.value = 'Chat ID saved.'
+  } finally {
+    tgBusy.value = false
+  }
+}
+
+async function handleSendTgTest(): Promise<void> {
+  if (tgBusy.value) return
+  tgBusy.value = true
+  tgErr.value = ''
+  tgMsg.value = ''
+  try {
+    const res = await sendTelegramTest()
+    if (res.ok) tgMsg.value = res.message || 'Test message delivered!'
+    else tgErr.value = res.error || 'Failed to send test ping.'
+  } finally {
+    tgBusy.value = false
+  }
+}
+
+async function handleSendTgDigest(): Promise<void> {
+  if (tgBusy.value) return
+  tgBusy.value = true
+  tgErr.value = ''
+  tgMsg.value = ''
+  try {
+    const res = await sendTelegramDigest()
+    if (res.ok) tgMsg.value = res.message || 'Sent daily brief & deadline reminders!'
+    else tgErr.value = res.error || 'Failed to send digest.'
+  } finally {
+    tgBusy.value = false
+  }
+}
+
+async function handleRegisterWebhook(): Promise<void> {
+  if (tgBusy.value) return
+  tgBusy.value = true
+  tgErr.value = ''
+  tgMsg.value = ''
+  try {
+    const res = await registerTelegramWebhook()
+    if (res.ok) tgMsg.value = `Webhook registered: ${res.webhook_url}`
+    else tgErr.value = res.error || 'Failed to register webhook.'
+  } finally {
+    tgBusy.value = false
+  }
+}
+
+async function handleDisconnectTg(): Promise<void> {
+  if (tgBusy.value) return
+  tgBusy.value = true
+  tgErr.value = ''
+  tgMsg.value = ''
+  try {
+    const res = await disconnectTelegram()
+    if (res.ok) {
+      await loadTelegramPanel()
+      tgMsg.value = 'Disconnected Telegram chat.'
+    } else {
+      tgErr.value = res.error || 'Failed to disconnect.'
+    }
+  } finally {
+    tgBusy.value = false
+  }
+}
 
 async function saveCredentials(): Promise<void> {
   if (credSaving.value) return
@@ -704,6 +877,164 @@ function formatProjectStatus(status: Project['status']): string {
           </div>
         </form>
       </div>
+
+      <!-- Telegram Bot Integration Card -->
+      <div class="card panel">
+        <div class="panel-head">
+          <div class="tg-title-wrap">
+            <span class="tg-brand-badge">
+              <SocialBrandIcon name="telegram" :size="16" />
+            </span>
+            <div>
+              <h2 class="row-title">Telegram Bot Integration · PO Assistant</h2>
+              <p class="row-meta">
+                Receive portfolio contact alerts, manage todos via <code>/add</code> &amp; <code>/tasks</code>, check 1-month life balance (<code>/month</code>), and get 1–2 day deadline reminders.
+              </p>
+            </div>
+          </div>
+          <div class="badge-group">
+            <span
+              class="ticket-code"
+              :class="{ 'tg-ok-badge': tgStatus?.connection.linked }"
+            >
+              <template v-if="authMode !== 'sanctum'">API Offline</template>
+              <template v-else-if="tgLoading">Checking...</template>
+              <template v-else-if="tgStatus?.connection.linked">
+                Linked {{ tgStatus.connection.telegram_username ? `@${tgStatus.connection.telegram_username}` : `(${tgStatus.connection.chat_id})` }}
+              </template>
+              <template v-else>Not Linked</template>
+            </span>
+            <button type="button" class="btn" :disabled="tgLoading || authMode !== 'sanctum'" @click="loadTelegramPanel">
+              <AppIcon name="refresh" :size="13" />
+              <span>Refresh</span>
+            </button>
+          </div>
+        </div>
+
+        <p v-if="authMode !== 'sanctum'" class="sec-msg err">
+          Connect your frontend to the Laravel backend API (Sanctum) to link and configure Telegram Bot notifications.
+        </p>
+
+        <template v-else-if="tgStatus">
+          <p v-if="!tgStatus.bot_configured" class="sec-msg err">
+            Set <code>TELEGRAM_BOT_TOKEN</code> (and optional <code>TELEGRAM_BOT_USERNAME</code>, <code>TELEGRAM_WEBHOOK_SECRET</code>) in Render or <code>backend/.env</code>.
+          </p>
+
+          <div class="tg-actions-bar">
+            <button type="button" class="btn btn-primary" :disabled="tgBusy" @click="handleGenerateLink">
+              <AppIcon name="key" :size="13" />
+              <span>Generate Link Code</span>
+            </button>
+
+            <a
+              v-if="tgStatus.connection.deep_link"
+              :href="tgStatus.connection.deep_link"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn"
+            >
+              <AppIcon name="external-link" :size="13" />
+              <span>Open in Telegram</span>
+            </a>
+
+            <button
+              type="button"
+              class="btn"
+              :disabled="tgBusy || !tgStatus.bot_configured || !tgStatus.connection.linked"
+              @click="handleSendTgTest"
+            >
+              <span>Send Test Ping</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn"
+              :disabled="tgBusy || !tgStatus.bot_configured || !tgStatus.connection.linked"
+              @click="handleSendTgDigest"
+            >
+              <span>Send Daily Brief</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn"
+              :disabled="tgBusy || !tgStatus.bot_configured"
+              @click="handleRegisterWebhook"
+            >
+              <span>Register Webhook</span>
+            </button>
+
+            <button
+              v-if="tgStatus.connection.linked"
+              type="button"
+              class="btn"
+              :disabled="tgBusy"
+              @click="handleDisconnectTg"
+            >
+              <span>Disconnect</span>
+            </button>
+          </div>
+
+          <div v-if="tgStatus.connection.link_command" class="tg-link-box">
+            <span class="row-meta">Send this command to your Telegram bot (expires in 30 min):</span>
+            <div class="tg-code-row">
+              <code class="mono tg-cmd">{{ tgStatus.connection.link_command }}</code>
+              <button type="button" class="btn" @click="copyLinkCommand(tgStatus.connection.link_command)">
+                Copy
+              </button>
+            </div>
+          </div>
+
+          <form class="tg-chatid-row" @submit.prevent="handleSaveManualChatId">
+            <label class="sec-field tg-chatid-field">
+              <span>Numeric Telegram Chat ID (optional — send /link codes in Telegram app, not here)</span>
+              <input v-model="tgChatIdInput" type="text" class="mono" placeholder="e.g. 123456789" />
+            </label>
+            <button type="submit" class="btn" :disabled="tgBusy">Save Chat ID</button>
+          </form>
+
+          <div class="list-rows tg-prefs">
+            <div class="list-row">
+              <div class="row-main">
+                <div class="row-title">Portfolio Contact Alerts</div>
+                <div class="row-meta">Instant Telegram message with quick "Mark Read" button when a visitor submits your contact form.</div>
+              </div>
+              <button type="button" class="btn" :disabled="tgBusy" @click="handleToggleTgPref('notify_new_contact')">
+                {{ tgStatus.connection.notify_new_contact ? 'Enabled' : 'Disabled' }}
+              </button>
+            </div>
+
+            <div class="list-row">
+              <div class="row-main">
+                <div class="row-title">1–2 Day Deadline Alerts</div>
+                <div class="row-meta">Send reminders to Telegram for tasks due today, tomorrow, or in 2 days (via <code>php artisan telegram:remind</code>).</div>
+              </div>
+              <button type="button" class="btn" :disabled="tgBusy" @click="handleToggleTgPref('notify_deadlines')">
+                {{ tgStatus.connection.notify_deadlines ? 'Enabled' : 'Disabled' }}
+              </button>
+            </div>
+
+            <div class="list-row">
+              <div class="row-main">
+                <div class="row-title">Daily Schedule &amp; Life Balance Brief</div>
+                <div class="row-meta">Morning summary of your classes, active todos, and Body / Mindset / Daily Life balance.</div>
+              </div>
+              <button type="button" class="btn" :disabled="tgBusy" @click="handleToggleTgPref('notify_daily_summary')">
+                {{ tgStatus.connection.notify_daily_summary ? 'Enabled' : 'Disabled' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="tg-commands-help mono">
+            Commands: /start · /help · /add · /addmany · /plan · /today · /tomorrow · /week · /month · /tasks · /done · /edit · /delete · /progress · /overdue · /reschedule · /repeat · /remind · /settings · /cancel
+            <br />
+            Local dev polling: <code>php artisan telegram:poll</code> · Webhook URL: <code>{{ tgStatus.webhook_endpoint }}</code>
+          </div>
+        </template>
+
+        <p v-if="tgErr" class="sec-msg err">{{ tgErr }}</p>
+        <p v-if="tgMsg" class="sec-msg ok">{{ tgMsg }}</p>
+      </div>
     </template>
   </div>
 
@@ -1242,6 +1573,86 @@ function formatProjectStatus(status: Project['status']): string {
 .sec-actions {
   display: flex;
   justify-content: flex-end;
+}
+
+.tg-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tg-brand-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(34, 158, 217, 0.14);
+  border: 1px solid rgba(34, 158, 217, 0.34);
+  color: #38bdf8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tg-ok-badge {
+  color: var(--success-text);
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+.tg-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tg-link-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: rgba(59, 130, 246, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tg-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tg-cmd {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.tg-chatid-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tg-chatid-field {
+  flex: 1;
+  min-width: 200px;
+}
+
+.tg-prefs {
+  margin-top: 4px;
+}
+
+.tg-commands-help {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-muted);
 }
 
 @media (max-width: 720px) {

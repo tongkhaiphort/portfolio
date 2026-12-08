@@ -8,8 +8,11 @@ use App\Models\Note;
 use App\Models\Project;
 use App\Models\Subtask;
 use App\Models\Task;
+use App\Models\TaskAttachment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -426,5 +429,78 @@ class TodoControllersTest extends TestCase
             ->assertOk()
             ->assertJson(['message' => 'Note deleted successfully']);
         $this->assertDatabaseMissing('notes', ['id' => $noteId]);
+    }
+
+    public function test_authenticated_user_can_upload_download_and_delete_task_document_attachments(): void
+    {
+        Storage::fake('local');
+
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+
+        $ownerTask = Task::create([
+            'user_id' => $owner->id,
+            'title' => 'Submit project documentation',
+            'status' => 'todo',
+            'priority' => 'high',
+        ]);
+
+        $otherTask = Task::create([
+            'user_id' => $other->id,
+            'title' => 'Other user task',
+            'status' => 'todo',
+            'priority' => 'normal',
+        ]);
+
+        $this->getJson("/api/tasks/{$ownerTask->id}/attachments")->assertUnauthorized();
+        $this->postJson("/api/tasks/{$ownerTask->id}/attachments")->assertUnauthorized();
+
+        Sanctum::actingAs($owner);
+
+        // Disallowed executable file extension fails validation with 422
+        $badFile = UploadedFile::fake()->create('exploit.php', 10, 'application/x-php');
+        $this->post("/api/tasks/{$ownerTask->id}/attachments", [
+            'file' => $badFile,
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
+
+        // Upload valid PDF document
+        $pdfFile = UploadedFile::fake()->create('architecture-spec.pdf', 120, 'application/pdf');
+        $uploadRes = $this->post("/api/tasks/{$ownerTask->id}/attachments", [
+            'files' => [$pdfFile],
+        ], ['Accept' => 'application/json']);
+
+        $uploadRes->assertCreated()
+            ->assertJsonPath('data.0.original_name', 'architecture-spec.pdf')
+            ->assertJsonPath('data.0.source', 'web');
+
+        $attachmentId = (int) $uploadRes->json('data.0.id');
+        $attachment = TaskAttachment::findOrFail($attachmentId);
+        Storage::disk('local')->assertExists($attachment->path);
+
+        // Task index includes attachments array & count
+        $this->getJson('/api/tasks')
+            ->assertOk()
+            ->assertJsonPath('0.attachments_count', 1)
+            ->assertJsonPath('0.attachments.0.original_name', 'architecture-spec.pdf');
+
+        // Owner can download stored attachment
+        $this->get("/api/attachments/{$attachmentId}")
+            ->assertOk()
+            ->assertHeader('Content-Disposition');
+
+        // Cross-user isolation returns 404
+        $this->getJson("/api/tasks/{$otherTask->id}/attachments")->assertNotFound();
+        Sanctum::actingAs($other);
+        $this->get("/api/attachments/{$attachmentId}")->assertNotFound();
+        $this->deleteJson("/api/attachments/{$attachmentId}")->assertNotFound();
+
+        // Owner deletes attachment and file is purged from storage
+        Sanctum::actingAs($owner);
+        $this->deleteJson("/api/attachments/{$attachmentId}")
+            ->assertOk()
+            ->assertJson(['message' => 'Attachment deleted successfully']);
+
+        $this->assertDatabaseMissing('task_attachments', ['id' => $attachmentId]);
+        Storage::disk('local')->assertMissing($attachment->path);
     }
 }
