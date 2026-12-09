@@ -678,7 +678,7 @@ export function useDashboardState() {
   async function checkBackendHealth(): Promise<boolean> {
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
     try {
-      const response = await apiClient.get<{ ok?: boolean }>('/test', { timeout: 3500 })
+      const response = await apiClient.get<{ ok?: boolean }>('/test', { timeout: 25000 })
       const elapsed = Math.max(
         1,
         Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0),
@@ -1376,9 +1376,16 @@ export function useDashboardState() {
         profile.value.email.toLowerCase(),
       ])
       if (!allowedOfflineEmails.has(email) || password !== 'admin@123') {
+        const targetBase = String(apiClient.defaults.baseURL || '')
+        const isLocalTarget =
+          targetBase.startsWith('/api') ||
+          targetBase.includes('127.0.0.1') ||
+          targetBase.includes('localhost')
         return {
           ok: false,
-          error: 'Laravel API server is offline (port 8000). Run php artisan serve in backend.',
+          error: isLocalTarget
+            ? 'Laravel API server is offline (port 8000). Run php artisan serve in backend.'
+            : 'Unable to reach the backend API (Render Free server may be waking up — wait ~30s and retry).',
         }
       }
       sessionToken = `nvp_local_${Date.now().toString(36)}`

@@ -2,7 +2,7 @@ import axios from 'axios'
 
 const apiBaseUrl =
   import.meta.env.VITE_API_URL ||
-  (import.meta.env.DEV ? '/api' : 'http://127.0.0.1:8000/api')
+  (import.meta.env.DEV ? '/api' : 'https://portfolio-9gjv.onrender.com/api')
 
 const rootOriginUrl = apiBaseUrl.replace(/\/api\/?$/, '')
 
