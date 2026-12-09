@@ -1,4 +1,4 @@
-FROM php:8.3-cli
+FROM php:8.4-cli
 
 # Install system dependencies and PHP extensions (PostgreSQL, MySQL, SQLite, Zip)
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -34,7 +34,7 @@ RUN mkdir -p \
     storage/logs \
     bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache \
-    && composer dump-autoload --optimize
+    && composer dump-autoload --no-dev --optimize
 
 COPY docker/start.sh /usr/local/bin/start.sh
 RUN sed -i 's/\r$//' /usr/local/bin/start.sh && chmod +x /usr/local/bin/start.sh
