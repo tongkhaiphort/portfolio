@@ -44,4 +44,10 @@ return [
         'timezone' => env('TELEGRAM_TIMEZONE', env('APP_TIMEZONE', 'UTC')),
     ],
 
+    'admin' => [
+        'name' => env('ADMIN_NAME', 'Owner'),
+        'email' => env('ADMIN_EMAIL', 'tongkhaiphort@gmail.com'),
+        'password' => env('ADMIN_PASSWORD', '12345678'),
+    ],
+
 ];

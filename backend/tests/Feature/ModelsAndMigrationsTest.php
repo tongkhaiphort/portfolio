@@ -17,7 +17,10 @@ use App\Models\Skill;
 use App\Models\Subtask;
 use App\Models\Task;
 use App\Models\User;
+use Database\Seeders\ProfileSeeder;
+use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -285,5 +288,32 @@ class ModelsAndMigrationsTest extends TestCase
         $this->assertTrue(Schema::hasTable('monthly_reviews'));
         $this->assertTrue(Schema::hasTable('telegram_connections'));
         $this->assertTrue(Schema::hasTable('task_attachments'));
+    }
+
+    public function test_user_and_profile_seeders_preserve_updated_credentials_across_boots(): void
+    {
+        config()->set('services.admin', [
+            'name' => 'Owner',
+            'email' => 'owner-boot@example.com',
+            'password' => 'initial1234',
+        ]);
+
+        $this->seed(UserSeeder::class);
+        $this->seed(ProfileSeeder::class);
+
+        $user = User::where('email', 'owner-boot@example.com')->firstOrFail();
+        $user->update([
+            'name' => 'Custom Admin',
+            'password' => Hash::make('updated-secret-999'),
+        ]);
+
+        $this->seed(UserSeeder::class);
+        $this->seed(ProfileSeeder::class);
+
+        $reloaded = User::where('email', 'owner-boot@example.com')->firstOrFail();
+        $this->assertSame('Custom Admin', $reloaded->name);
+        $this->assertTrue(Hash::check('updated-secret-999', $reloaded->password));
+        $this->assertSame(1, User::where('email', 'owner-boot@example.com')->count());
+        $this->assertSame(1, Profile::where('user_id', $reloaded->id)->count());
     }
 }

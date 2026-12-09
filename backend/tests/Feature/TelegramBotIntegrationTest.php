@@ -698,4 +698,30 @@ class TelegramBotIntegrationTest extends TestCase
 
         $this->assertSame(2, $task->attachments()->count());
     }
+
+    public function test_cron_remind_endpoint_requires_valid_secret_and_dispatches_reminders(): void
+    {
+        config()->set('services.telegram.webhook_secret', '');
+        $this->postJson('/api/telegram/cron/remind')
+            ->assertStatus(503)
+            ->assertJsonPath('ok', false);
+
+        config()->set('services.telegram.webhook_secret', 'cron_secret_123');
+        $this->postJson('/api/telegram/cron/remind')
+            ->assertStatus(403)
+            ->assertJsonPath('ok', false);
+
+        $this->postJson('/api/telegram/cron/remind', [], ['X-Telegram-Bot-Api-Secret-Token' => 'wrong_secret'])
+            ->assertStatus(403)
+            ->assertJsonPath('ok', false);
+
+        config()->set('services.telegram.bot_token', 'test_token_123');
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 1]]),
+        ]);
+
+        $this->postJson('/api/telegram/cron/remind?soon=1', [], ['X-Telegram-Bot-Api-Secret-Token' => 'cron_secret_123'])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+    }
 }

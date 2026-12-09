@@ -14,11 +14,16 @@ class UserSeeder extends Seeder
      */
     public function run(): void
     {
-        User::updateOrCreate(
-            ['email' => 'tongkhaiphort@gmail.com'],
+        $email = trim((string) config('services.admin.email', 'tongkhaiphort@gmail.com')) ?: 'tongkhaiphort@gmail.com';
+        $name = trim((string) config('services.admin.name', 'Owner')) ?: 'Owner';
+        $password = (string) config('services.admin.password', '12345678');
+
+        // Use firstOrCreate so re-running seeders on container boots never overwrites updated passwords.
+        User::firstOrCreate(
+            ['email' => $email],
             [
-                'name' => 'Owner',
-                'password' => Hash::make('12345678'),
+                'name' => $name,
+                'password' => Hash::make($password),
                 'email_verified_at' => now(),
             ]
         );

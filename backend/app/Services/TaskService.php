@@ -174,17 +174,23 @@ class TaskService
         $this->syncAutoIncrementSequence();
     }
 
+    private function attachmentDisk(): string
+    {
+        return (string) config('filesystems.default', 'local') ?: 'local';
+    }
+
     public function storeAttachmentFromUploadedFile(Task $task, UploadedFile $file, int $userId): TaskAttachment
     {
+        $disk = $this->attachmentDisk();
         $originalName = $this->sanitizeAttachmentFilename($file->getClientOriginalName() ?: 'document');
         $storageName = Str::uuid()->toString().'_'.$originalName;
-        $storedPath = $file->storeAs("task-attachments/{$task->id}", $storageName, 'local');
+        $storedPath = $file->storeAs("task-attachments/{$task->id}", $storageName, $disk);
 
         return TaskAttachment::create([
             'task_id' => $task->id,
             'user_id' => $userId,
             'original_name' => $originalName,
-            'disk' => 'local',
+            'disk' => $disk,
             'path' => (string) $storedPath,
             'mime_type' => $file->getMimeType() ?: $file->getClientMimeType(),
             'size_bytes' => $file->getSize() ?: strlen((string) @file_get_contents($file->getRealPath())),
@@ -201,16 +207,17 @@ class TaskService
         string $source = 'telegram',
         ?string $telegramFileId = null,
     ): TaskAttachment {
+        $disk = $this->attachmentDisk();
         $safeName = $this->sanitizeAttachmentFilename($originalName);
         $path = "task-attachments/{$task->id}/".Str::uuid()->toString().'_'.$safeName;
 
-        Storage::disk('local')->put($path, $bytes);
+        Storage::disk($disk)->put($path, $bytes);
 
         return TaskAttachment::create([
             'task_id' => $task->id,
             'user_id' => $userId,
             'original_name' => $safeName,
-            'disk' => 'local',
+            'disk' => $disk,
             'path' => $path,
             'mime_type' => $mimeType,
             'size_bytes' => strlen($bytes),

@@ -56,6 +56,7 @@ Route::get('/login', function () {
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/contacts', [PortfolioWorkspaceController::class, 'storeContact']);
 Route::post('/telegram/webhook', [TelegramBotController::class, 'webhook']);
+Route::post('/telegram/cron/remind', [TelegramBotController::class, 'triggerReminders']);
 
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/user', function (Request $request) {

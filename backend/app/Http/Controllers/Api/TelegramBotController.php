@@ -8,6 +8,7 @@ use App\Services\TelegramBotService;
 use App\Services\TelegramCommandHandler;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
 
 class TelegramBotController extends Controller
@@ -36,6 +37,45 @@ class TelegramBotController extends Controller
         }
 
         return response()->json(['ok' => true], 200);
+    }
+
+    /**
+     * Trigger scheduled Telegram reminders/digests from an external cron runner on free hosts.
+     */
+    public function triggerReminders(Request $request): JsonResponse
+    {
+        $configuredSecret = trim((string) config('services.telegram.webhook_secret'));
+        if ($configuredSecret === '') {
+            return response()->json([
+                'ok' => false,
+                'message' => 'TELEGRAM_WEBHOOK_SECRET must be configured before using the cron reminder endpoint.',
+            ], 503);
+        }
+
+        $incomingSecret = (string) ($request->header('X-Telegram-Bot-Api-Secret-Token')
+            ?: $request->header('X-Cron-Secret', ''));
+
+        if ($incomingSecret === '' || ! hash_equals($configuredSecret, $incomingSecret)) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Invalid cron secret token.',
+            ], 403);
+        }
+
+        $options = [];
+        if ($request->boolean('soon')) {
+            $options['--soon'] = true;
+        }
+        if ($request->boolean('digest')) {
+            $options['--digest'] = true;
+        }
+
+        Artisan::call('telegram:remind', $options);
+
+        return response()->json([
+            'ok' => true,
+            'message' => trim(Artisan::output()) ?: 'Telegram reminders executed.',
+        ], 200);
     }
 
     /**
